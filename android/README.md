@@ -30,7 +30,7 @@ stock AirGradient firmware doesn't send it. The web version is
 
 ## Server sync
 
-Paired with [golive-server](../golive-server), the app sends its readings
+Paired with [golive-server](../server), the app sends its readings
 there over Tailscale. That puts readings from away from home on the same
 dashboard as the desktop's.
 

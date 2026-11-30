@@ -1,6 +1,6 @@
 [Unit]
 Description=Go Live server: records the AirGradient Go's BTHome broadcast
-Documentation=file:///home/jared/projects/golive-server/README.md
+Documentation=https://github.com/jaredkzr/go-live/tree/main/server
 After=bluetooth.service network-online.target
 Wants=bluetooth.service network-online.target
 

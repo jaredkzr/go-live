@@ -5,7 +5,7 @@ See [README.md](README.md) for what the server does, its API and how to run it.
 - Rust 2024, one binary: axum + tokio for HTTP, rusqlite (bundled), zbus
   (blocking) for BlueZ. The scanner and the recorder run on their own
   threads; database work in handlers goes through `spawn_blocking`.
-- `bthome.rs` and `metric.rs` mirror the Android app (`../sh.kizer.golive`:
+- `bthome.rs` and `metric.rs` mirror the Android app (`../android/app/src/main/java/sh/kizer/golive`:
   `Bthome.kt`, `Reading.kt`, `Units.kt`) and the firmware's `go_bthome.cpp`.
   Keep them in step, test vectors included. `web/app.js` mirrors
   `aqi_from_pm25`. They came from Go Live desktop, which was deleted on
