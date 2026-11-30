@@ -1,0 +1,18 @@
+[Unit]
+Description=Go Live server: records the AirGradient Go's BTHome broadcast
+Documentation=file:///home/jared/projects/golive-server/README.md
+After=bluetooth.service network-online.target
+Wants=bluetooth.service network-online.target
+
+[Service]
+User=jared
+ExecStart=/home/jared/.cargo/bin/golive-server serve
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ReadWritePaths=/home/jared/.local/share/golive-server /home/jared/.config/golive-server
+
+[Install]
+WantedBy=multi-user.target
