@@ -12,6 +12,11 @@ import java.util.concurrent.Executors
 
 class GoLiveApp : Application() {
     val repository by lazy { Repository(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        repository.sync.ensureScheduled()
+    }
 }
 
 val Context.repository: Repository get() = (applicationContext as GoLiveApp).repository
@@ -34,6 +39,9 @@ data class Live(val time: Long, val packetId: Int, val rssi: Int?)
  */
 class Repository(context: Context) {
     val store = ReadingStore(context)
+
+    /** Two-way sync with golive-server, once paired. */
+    val sync = ServerSync(context, store)
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val writer = Executors.newSingleThreadExecutor()
     private val filter = ReadingFilter()
@@ -93,6 +101,7 @@ class Repository(context: Context) {
 
     fun setTemperatureCorrection(c: LinearCorrection, time: Long) {
         _temperatureCorrection.value = KnownCorrection(c, time)
+        _device.value?.let { sync.noteCorrection(it, c, time) }
         prefs.edit {
             putBoolean(KEY_TC_CUSTOM, c.custom)
             putFloat(KEY_TC_SCALE, c.scale.toFloat())
@@ -122,6 +131,7 @@ class Repository(context: Context) {
     val backupInfo: StateFlow<BackupInfo?> = _backupInfo.asStateFlow()
 
     init {
+        store.onChanged = { _dataVersion.update { it + 1 } }
         writer.execute {
             // A fresh install restored from cloud backup has the copy but no database.
             if (store.isEmpty() && backupFile.exists()) {
@@ -216,7 +226,8 @@ class Repository(context: Context) {
     /** Runs on the writer thread. */
     private fun writeBackup() {
         try {
-            Backup.write(backupFile) { emit -> store.forEach(emit) }
+            // Only this phone's own readings: the rest come back from the server.
+            Backup.write(backupFile) { emit -> store.forEach(ownOnly = true, me = sync.state.value.pairing?.id, block = emit) }
         } catch (_: Exception) {
             // Out of space or similar: try again with the next reading after the interval.
         }
@@ -225,8 +236,10 @@ class Repository(context: Context) {
 
     private fun backupInfoNow() = backupFile.takeIf { it.exists() }?.let { BackupInfo(it.lastModified(), it.length()) }
 
+    /** Empties this phone's store; when paired, the next sync brings the server's copy of everything back. */
     fun clearData() = writer.execute {
         store.clear()
+        sync.forgetPulled()
         backupFile.delete()
         _backupInfo.value = null
         _latest.value = null

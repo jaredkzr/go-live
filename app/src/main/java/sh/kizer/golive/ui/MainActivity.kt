@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -15,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import sh.kizer.golive.ScanService
+import sh.kizer.golive.Sync
 import sh.kizer.golive.repository
 
 class MainActivity : ComponentActivity() {
@@ -50,9 +52,29 @@ class MainActivity : ComponentActivity() {
                     Screen.TREND -> TrendScreen(vm) { screen = Screen.MAIN }
                     Screen.SETTINGS -> SettingsScreen(vm) { screen = Screen.MAIN }
                 }
+                PairDialog(vm) { screen = Screen.SETTINGS }
             }
         }
+        handleLink(intent)
         if (!ScanService.canScan(this)) requestPermissions.launch(permissions)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLink(intent)
+    }
+
+    /** A golive://pair link, from golive-server's dashboard or a scanned code: confirm before pairing. */
+    private fun handleLink(intent: Intent?) {
+        val link = intent?.data?.takeIf { it.scheme == "golive" } ?: return
+        intent.data = null
+        val pairing = Sync.parsePairLink(link.toString())
+        if (pairing != null) {
+            vm.pendingPairing.value = pairing
+        } else {
+            Toast.makeText(this, "That pairing link isn't valid. Pair again from the server's dashboard.", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onResume() {

@@ -3,12 +3,18 @@ package sh.kizer.golive
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import sh.kizer.golive.ui.MainActivity
 
-/** The foreground service's notification, showing the latest reading. */
+/**
+ * The foreground service's notification, showing the latest reading. Since
+ * Android 14 users can swipe away even an ongoing foreground-service
+ * notification, and apps can't turn that off; while collecting, a dismissed
+ * notification is posted again at once (see [Reposter]).
+ */
 object Notifications {
     const val ID = 1
     private const val CHANNEL = "collecting"
@@ -48,12 +54,23 @@ object Notifications {
             .setContentText(text)
             .setContentIntent(open)
             .addAction(0, "Stop", stop)
+            .setDeleteIntent(
+                PendingIntent.getBroadcast(context, 2, Intent(context, Reposter::class.java), PendingIntent.FLAG_IMMUTABLE),
+            )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(r != null)
             .setWhen(r?.time ?: System.currentTimeMillis())
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
+    }
+
+    /** Puts the notification back when it's swiped away while Go Live is collecting. */
+    class Reposter : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val repo = context.repository
+            if (repo.collecting.value && ScanService.canScan(context)) update(context, repo)
+        }
     }
 
     fun update(context: Context, repo: Repository) {

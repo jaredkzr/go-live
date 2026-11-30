@@ -18,6 +18,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import sh.kizer.golive.ServerData
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -55,10 +64,19 @@ import java.time.format.FormatStyle
 fun TrendScreen(vm: MainViewModel, onBack: () -> Unit) {
     val metric by vm.trendMetric.collectAsStateWithLifecycle()
     val range by vm.trendRange.collectAsStateWithLifecycle()
+    val back by vm.trendBack.collectAsStateWithLifecycle()
+    val receiver by vm.receiver.collectAsStateWithLifecycle()
     val trend by vm.trend.collectAsStateWithLifecycle()
     val units by vm.repo.units.collectAsStateWithLifecycle()
     val latest by vm.repo.latest.collectAsStateWithLifecycle()
+    val phones by vm.phones.collectAsStateWithLifecycle()
+    val sync by vm.repo.sync.state.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<Int?>(null) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val dark = isSystemInDarkTheme()
+    val phoneIds = phones.map { it.id }
+    val colorOf: (Long?) -> Color = { receiverColor(it, phoneIds, dark) }
+    val bucketColor: (ServerData.Receivers) -> Color = { rx -> if (rx.size == 1) colorOf(rx[0].first) else mixedColor(dark) }
 
     Scaffold(
         topBar = {
@@ -79,11 +97,22 @@ fun TrendScreen(vm: MainViewModel, onBack: () -> Unit) {
                     FilterChip(selected = m == metric, onClick = { vm.trendMetric.value = m; selected = null }, label = { Text(m.label) })
                 }
             }
+            PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Trend") })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("By day") })
+            }
+            if (sync.pairing != null && phones.isNotEmpty()) {
+                ReceiverChips(vm, receiver, phones, colorOf) { selected = null }
+            }
+            if (tab == 1) {
+                DailyContent(vm, metric, units, colorOf, bucketColor)
+                return@Column
+            }
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 TrendRange.entries.forEachIndexed { i, r ->
                     SegmentedButton(
                         selected = r == range,
-                        onClick = { vm.trendRange.value = r; selected = null },
+                        onClick = { vm.trendRange.value = r; vm.trendBack.value = 0; selected = null },
                         shape = SegmentedButtonDefaults.itemShape(i, TrendRange.entries.size),
                         icon = {}, // no check mark: six labels share the row
                         label = { Text(r.label, maxLines = 1, softWrap = false) },
@@ -91,19 +120,27 @@ fun TrendScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
 
-            val t = trend?.takeIf { it.metric == metric && it.range == range }
+            val t = trend?.takeIf { it.metric == metric && it.range == range && it.back == back && it.receiver == receiver }
+            PeriodNav(
+                label = periodLabel(range, back, t?.window),
+                back = back,
+                onBack = { vm.trendBack.value = back + 1; selected = null },
+                onForward = { vm.trendBack.value = (back - 1).coerceAtLeast(0); selected = null },
+                onNow = { vm.trendBack.value = 0; selected = null },
+            )
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 10.dp)) {
-                    Header(metric, t, selected, units)
+                    Header(metric, t, selected, units, back, vm::receiverName)
+                    t?.receivers?.let { ReceiverLegend(it, colorOf, vm::receiverName, Modifier.padding(start = 4.dp, top = 6.dp)) }
                     Box(Modifier.fillMaxWidth().height(260.dp).padding(top = 8.dp), contentAlignment = Alignment.Center) {
                         when {
                             t == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            t.smoothed.isEmpty() -> Text("No readings in this range yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            else -> TrendChart(t, units, selected, { selected = it }, Modifier.fillMaxSize())
+                            t.buckets.isEmpty() -> Text("No readings in this period", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else -> TrendChart(t, units, selected, { selected = it }, Modifier.fillMaxSize(), bucketColor)
                         }
                     }
                 }
@@ -125,7 +162,7 @@ fun TrendScreen(vm: MainViewModel, onBack: () -> Unit) {
             metric.guidance?.let { HealthRanges(metric, it, latest?.value(metric), units) }
             t?.let {
                 Text(
-                    caption(it),
+                    listOfNotNull(it.note, caption(it)).joinToString("\n\n"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 16.dp),
@@ -135,19 +172,100 @@ fun TrendScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 }
 
-private fun caption(t: Trend): String =
-    "Each point averages ${Resampling.describe(t.window.bucketMs)}, smoothed with a light exponential moving average; " +
-        "the band spans the lowest and highest readings. The stats use the raw readings. " +
-        "Touch and drag the chart to read values."
+/** Everyone, the desktop, any phone, or one phone, each with its colour. */
+@Composable
+fun ReceiverChips(
+    vm: MainViewModel,
+    receiver: String,
+    phones: List<ServerData.Phone>,
+    colorOf: (Long?) -> Color,
+    onChange: () -> Unit,
+) {
+    val options = buildList {
+        add(Triple(ALL, "Everyone", null as Color?))
+        add(Triple("desktop", "Desktop", colorOf(null)))
+        if (phones.size > 1) add(Triple("phones", "Any phone", null))
+        for (p in phones) add(Triple(p.id.toString(), vm.receiverName(p.id) + if (p.removed) " (removed)" else "", colorOf(p.id)))
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Heard by", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for ((key, label, color) in options) {
+            FilterChip(
+                selected = key == receiver,
+                onClick = { vm.receiver.value = key; onChange() },
+                label = { Text(label) },
+                leadingIcon = color?.let { c -> { Box(Modifier.size(width = 12.dp, height = 5.dp).background(c, RoundedCornerShape(2.dp))) } },
+            )
+        }
+    }
+}
+
+/** Who heard the buckets shown, when a phone is among them; Mixed when buckets share. */
+@Composable
+fun ReceiverLegend(receivers: List<ServerData.Receivers>, colorOf: (Long?) -> Color, nameOf: (Long?) -> String, modifier: Modifier = Modifier) {
+    val ids = receivers.flatMap { rx -> rx.map { it.first } }.distinct().sortedBy { it ?: -1L }
+    if (ids.none { it != null }) return
+    val mixed = receivers.any { it.size > 1 }
+    val dark = isSystemInDarkTheme()
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Heard by", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for (id in ids) LegendItem(colorOf(id), nameOf(id))
+        if (mixed) LegendItem(mixedColor(dark), "Mixed")
+    }
+}
 
 @Composable
-private fun Header(metric: Metric, trend: Trend?, selectedIndex: Int?, units: Units) {
-    val smoothed = selectedIndex?.let { trend?.smoothed?.getOrNull(it) }
+private fun LegendItem(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 12.dp, height = 5.dp).background(color, RoundedCornerShape(2.dp)))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 5.dp))
+    }
+}
+
+/** ‹ the period shown › : steps whole spans back and forward; the label returns to now. */
+@Composable
+fun PeriodNav(label: String, back: Int, onBack: () -> Unit, onForward: () -> Unit, onNow: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Earlier") }
+        TextButton(onClick = onNow, enabled = back > 0, modifier = Modifier.weight(1f)) {
+            Text(label, maxLines = 1, color = if (back > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = onForward, enabled = back > 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Later") }
+    }
+}
+
+private fun periodLabel(range: TrendRange, back: Int, window: sh.kizer.golive.Window?): String {
+    if (back == 0) return "Showing ${rangeName(range)}"
+    val w = window ?: return "…"
+    val zone = ZoneId.systemDefault()
+    val from = Instant.ofEpochMilli(w.from).atZone(zone)
+    val to = Instant.ofEpochMilli(w.to - 1).atZone(zone)
+    val day = DateTimeFormatter.ofPattern("MMM d")
+    val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+    return when (range) {
+        TrendRange.HOUR_1, TrendRange.HOURS_4 -> "${day.format(from)}, ${time.format(from)}–${time.format(Instant.ofEpochMilli(w.to).atZone(zone))}"
+        TrendRange.DAY_1 -> "${day.format(from)} ${time.format(from)} – ${day.format(to)} ${time.format(Instant.ofEpochMilli(w.to).atZone(zone))}"
+        TrendRange.YEAR -> "${DateTimeFormatter.ofPattern("MMM yyyy").format(from)} – ${DateTimeFormatter.ofPattern("MMM yyyy").format(to)}"
+        else -> "${day.format(from)} – ${DateTimeFormatter.ofPattern("MMM d, yyyy").format(to)}"
+    }
+}
+
+private fun caption(t: Trend): String =
+    "Each point averages ${Resampling.describe(t.window.bucketMs)}, drawn as is; the band spans the lowest and " +
+        "highest readings. Touch and drag the chart to read values."
+
+@Composable
+fun Header(metric: Metric, trend: Trend?, selectedIndex: Int?, units: Units, back: Int = 0, nameOf: (Long?) -> String = { "" }) {
     val raw = selectedIndex?.let { trend?.buckets?.getOrNull(it) }
+    val heardBy = selectedIndex?.let { trend?.receivers?.getOrNull(it) }?.takeIf { rx -> rx.any { it.first != null } }?.let { rx ->
+        if (rx.size == 1) (if (rx[0].first == null) " · desktop" else " · via ${nameOf(rx[0].first)}")
+        else " · " + rx.joinToString(", ") { "${nameOf(it.first)} ${it.second}" }
+    } ?: ""
     val (big, small) = when {
-        smoothed != null && raw != null && trend != null -> metric.formatWithUnit(smoothed.avg, units) to
-            "${bucketTime(trend, raw)} · readings ${metric.format(raw.min, units)}–${metric.formatWithUnit(raw.max, units)}"
-        trend?.summary != null -> metric.formatWithUnit(trend.summary.avg, units) to "Average over ${rangeName(trend.range)}"
+        raw != null && trend != null -> metric.formatWithUnit(raw.avg, units) to
+            "${bucketTime(trend, raw)} · readings ${metric.format(raw.min, units)}–${metric.formatWithUnit(raw.max, units)}$heardBy"
+        trend?.summary != null -> metric.formatWithUnit(trend.summary.avg, units) to
+            (if (back == 0 && trend.window.to - trend.window.from == trend.range.spanMs) "Average over ${rangeName(trend.range)}" else "Average over this period")
         else -> "—" to " "
     }
     Column(Modifier.padding(start = 4.dp)) {

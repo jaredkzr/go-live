@@ -64,7 +64,13 @@ fun MainScreen(
     val units by vm.repo.units.collectAsStateWithLifecycle()
     val sparklines by vm.sparklines.collectAsStateWithLifecycle()
     val now by vm.now.collectAsStateWithLifecycle()
-    val stale = latest?.let { now - it.time > STALE_MS } ?: false
+    val remote by vm.remoteLatest.collectAsStateWithLifecycle()
+    // Away from the Go: show what the server last heard (the desktop, or
+    // another phone) when it's newer than this phone's own latest reading.
+    val phoneStale = latest?.let { now - it.time > STALE_MS } ?: true
+    val away = remote?.takeIf { phoneStale && it.reading.time > (latest?.time ?: 0L) }
+    val shown = away?.reading ?: latest
+    val stale = shown?.let { now - it.time > STALE_MS } ?: false
 
     Scaffold(
         topBar = {
@@ -88,10 +94,13 @@ fun MainScreen(
                     onRequestPermission, onCollectingChange, onOpenBluetoothSettings,
                 )
             }
+            away?.let { a ->
+                item(span = { GridItemSpan(maxLineSpan) }) { AwayCard(vm.receiverName(a.phoneId), now - a.reading.time) }
+            }
             items(Metric.entries, span = { GridItemSpan(if (it == Metric.PM25) maxLineSpan else 1) }) { metric ->
                 MetricTile(
                     metric = metric,
-                    value = latest?.value(metric),
+                    value = shown?.value(metric),
                     units = units,
                     spark = sparklines[metric],
                     wide = metric == Metric.PM25,
@@ -99,6 +108,25 @@ fun MainScreen(
                     onClick = { onOpenTrend(metric) },
                 )
             }
+        }
+    }
+}
+
+/** Says the tiles show what another receiver heard, through golive-server. */
+@Composable
+private fun AwayCard(receiver: String, ageMs: Long) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text("Away from the Go", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(
+                "Showing what ${if (receiver == "Desktop") "the desktop" else receiver} heard ${ago(ageMs)} ago, from golive-server. " +
+                    "The charts below each tile are this phone's own.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
         }
     }
 }

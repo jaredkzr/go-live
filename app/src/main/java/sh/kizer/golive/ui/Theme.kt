@@ -6,6 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import sh.kizer.golive.Level
 
 // kizer.sh's warm palette.
@@ -63,3 +64,31 @@ fun Level.color(): Color = when (this) {
     Level.VERY_BAD -> Color(0xFF8F3F97)
     Level.HAZARDOUS -> Color(0xFF7E0023)
 }
+
+/**
+ * Who heard a reading, in golive-server's fixed categorical order (as its
+ * dashboard draws them): the desktop first, then paired phones by pairing
+ * order. Colour follows the receiver, so a filter never repaints one; more
+ * phones than slots share the last rather than cycling. Always shown with a
+ * name beside it.
+ */
+private val RECEIVERS_LIGHT = listOf(0xFF257DE0, 0xFFF47230, 0xFF00B894, 0xFFF2A600, 0xFFEE7FAC, 0xFF008A17, 0xFF6A4CE2, 0xFFEC4647)
+private val RECEIVERS_DARK = listOf(0xFF338CED, 0xFFE76624, 0xFF00A888, 0xFFD28E05, 0xFFE24D8B, 0xFF0AAC23, 0xFF9887EF, 0xFFEB6263)
+
+/** The colour of receiver [id] (null: the desktop) among phones paired in [phoneIds] order. */
+fun receiverColor(id: Long?, phoneIds: List<Long>, dark: Boolean): Color {
+    val slots = if (dark) RECEIVERS_DARK else RECEIVERS_LIGHT
+    val slot = if (id == null) 0 else ((phoneIds.indexOf(id).takeIf { it >= 0 } ?: phoneIds.size) + 1).coerceAtMost(slots.size - 1)
+    return Color(slots[slot])
+}
+
+/** A bucket heard by more than one receiver. */
+fun mixedColor(dark: Boolean): Color = Color(if (dark) 0xFF6B6B6B else 0xFF9C9C9C)
+
+/** A one-hue ramp, light to dark (reversed in dark mode), for days of metrics without health bands. */
+fun sequentialRamp(dark: Boolean): List<Color> =
+    (if (dark) listOf(0xFF0E3D7E, 0xFF0F4A96, 0xFF1B64BE, 0xFF257DE0, 0xFF519CED, 0xFF84B9F3, 0xFFB6D5F8)
+    else listOf(0xFFCCE3FD, 0xFF9DC8F7, 0xFF6AABF1, 0xFF338CED, 0xFF2370CD, 0xFF1757AC, 0xFF0E3D7E)).map { Color(it) }
+
+/** White or near-black text on [fill], whichever reads better. */
+fun inkOn(fill: Color): Color = if (fill.luminance() > 0.4f) Color(0xFF0B0B0B) else Color.White

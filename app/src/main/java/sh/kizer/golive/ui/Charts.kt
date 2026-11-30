@@ -24,6 +24,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import sh.kizer.golive.Axis
 import sh.kizer.golive.Bucket
+import sh.kizer.golive.ServerData
 import sh.kizer.golive.Smoothing
 import sh.kizer.golive.Units
 import java.time.ZoneId
@@ -32,40 +33,10 @@ import kotlin.math.abs
 /** Runs of buckets split only at real outages (Smoothing.gapMs), so those show as breaks. */
 private fun runs(buckets: List<Bucket>, bucketMs: Long) = Smoothing.runs(buckets, Smoothing.gapMs(bucketMs))
 
-/**
- * Continues this path through [pts]: straight segments, or with [curved] a
- * monotone cubic (Fritsch–Carlson) that never overshoots the points, so a
- * curve can't invent peaks or dips. Starts with a move when [move].
- */
-private fun Path.through(pts: List<Offset>, curved: Boolean, move: Boolean) {
+/** Continues this path through [pts] in straight segments, starting with a move when [move]. */
+private fun Path.through(pts: List<Offset>, move: Boolean) {
     if (move) moveTo(pts[0].x, pts[0].y) else lineTo(pts[0].x, pts[0].y)
-    val n = pts.size
-    if (!curved || n < 3) {
-        for (i in 1 until n) lineTo(pts[i].x, pts[i].y)
-        return
-    }
-    val dx = FloatArray(n - 1) { pts[it + 1].x - pts[it].x }
-    val slope = FloatArray(n - 1) { if (dx[it] == 0f) 0f else (pts[it + 1].y - pts[it].y) / dx[it] }
-    val tangent = FloatArray(n)
-    tangent[0] = slope[0]
-    tangent[n - 1] = slope[n - 2]
-    for (i in 1 until n - 1) {
-        tangent[i] = if (slope[i - 1] * slope[i] <= 0f) {
-            0f // a local peak or dip stays flat
-        } else {
-            val w1 = 2 * dx[i] + dx[i - 1]
-            val w2 = dx[i] + 2 * dx[i - 1]
-            (w1 + w2) / (w1 / slope[i - 1] + w2 / slope[i])
-        }
-    }
-    for (i in 0 until n - 1) {
-        val h = dx[i] / 3
-        cubicTo(
-            pts[i].x + h, pts[i].y + tangent[i] * h,
-            pts[i + 1].x - h, pts[i + 1].y - tangent[i + 1] * h,
-            pts[i + 1].x, pts[i + 1].y,
-        )
-    }
+    for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
 }
 
 /** A tile's 24 h line: no axes, the latest point marked. */
@@ -86,7 +57,7 @@ fun Sparkline(buckets: List<Bucket>, bucketMs: Long, from: Long, to: Long, modif
                 drawCircle(color, 1.5.dp.toPx(), Offset(x(run[0].start), y(run[0].avg)))
                 continue
             }
-            val path = Path().apply { through(run.map { Offset(x(it.start), y(it.avg)) }, curved = true, move = true) }
+            val path = Path().apply { through(run.map { Offset(x(it.start), y(it.avg)) }, move = true) }
             drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         val last = buckets.last()
@@ -97,9 +68,10 @@ fun Sparkline(buckets: List<Bucket>, bucketMs: Long, from: Long, to: Long, modif
 }
 
 /**
- * The trend chart: smoothed bucket averages as a line over a smoothed min–max
- * band, value ticks on the left, time ticks below. Touch and drag to select a
- * bucket (an index into both trend.buckets and trend.smoothed).
+ * The trend chart: bucket averages as a line over the min–max band, value ticks on the left, time ticks below. Touch and drag to select a
+ * bucket (an index into trend.buckets). With server
+ * data that includes a phone, a strip along the top says who heard each
+ * stretch, in [receiverColor]'s colours.
  */
 @Composable
 fun TrendChart(
@@ -108,13 +80,14 @@ fun TrendChart(
     selected: Int?,
     onSelect: (Int?) -> Unit,
     modifier: Modifier = Modifier,
+    receiverColor: ((ServerData.Receivers) -> Color)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
     val use24h = DateFormat.is24HourFormat(LocalContext.current)
     val w = trend.window
-    val buckets = trend.smoothed
+    val buckets = trend.buckets
     val convert = { v: Double -> trend.metric.display(v, units) }
     val timeTicks = remember(trend, use24h) { Axis.timeTicks(trend.range, w.from, w.to, ZoneId.systemDefault(), use24h) }
     val (lo, hi) = remember(trend, units) {
@@ -128,6 +101,8 @@ fun TrendChart(
         }
     }
     val valueTicks = remember(lo, hi) { Axis.valueTicks(lo, hi) }
+    val receivers = trend.receivers
+    val strip = receiverColor != null && receivers != null && receivers.any { rx -> rx.any { it.first != null } }
 
     Canvas(
         modifier.pointerInput(trend) {
@@ -154,7 +129,7 @@ fun TrendChart(
     ) {
         val left = LEFT_GUTTER.toPx()
         val right = size.width - RIGHT_GUTTER.toPx()
-        val top = 8.dp.toPx()
+        val top = (if (strip) 18 else 8).dp.toPx()
         val bottom = size.height - BOTTOM_GUTTER.toPx()
         fun x(t: Long) = left + ((t - w.from).toFloat() / (w.to - w.from)) * (right - left)
         fun xb(b: Bucket) = x(b.start + w.bucketMs / 2)
@@ -175,18 +150,48 @@ fun TrendChart(
         }
         drawLine(colors.outline, Offset(left, bottom), Offset(right, bottom), 1.dp.toPx())
 
+        // Who heard each stretch: runs of buckets with one colour draw as one
+        // block, with a 2 dp gap where the receiver changes or data stops.
+        if (strip && receivers != null && receiverColor != null) {
+            val raw = trend.buckets
+            var runStart = -1L
+            var runEnd = -1L
+            var runColor: Color? = null
+            fun flush() {
+                val c = runColor ?: return
+                val x0 = x(runStart).coerceAtLeast(left)
+                val x1 = x(runEnd).coerceAtMost(right)
+                val gap = if (x1 - x0 > 6.dp.toPx()) 2.dp.toPx() else 0f
+                if (x1 > x0) drawRect(c, Offset(x0, 4.dp.toPx()), androidx.compose.ui.geometry.Size(maxOf(1f, x1 - x0 - gap), 4.dp.toPx()))
+            }
+            raw.forEachIndexed { i, b ->
+                val rx = receivers.getOrNull(i) ?: return@forEachIndexed
+                if (rx.isEmpty()) return@forEachIndexed
+                val c = receiverColor(rx)
+                if (c == runColor && runEnd == b.start) {
+                    runEnd = b.start + w.bucketMs
+                } else {
+                    flush()
+                    runColor = c
+                    runStart = b.start
+                    runEnd = b.start + w.bucketMs
+                }
+            }
+            flush()
+        }
+
         for (run in runs(buckets, w.bucketMs)) {
             if (run.size == 1) {
                 drawCircle(colors.primary, 2.5.dp.toPx(), Offset(xb(run[0]), y(run[0].avg)))
                 continue
             }
             val band = Path().apply {
-                through(run.map { Offset(xb(it), y(it.max)) }, curved = true, move = true)
-                through(run.asReversed().map { Offset(xb(it), y(it.min)) }, curved = true, move = false)
+                through(run.map { Offset(xb(it), y(it.max)) }, move = true)
+                through(run.asReversed().map { Offset(xb(it), y(it.min)) }, move = false)
                 close()
             }
             drawPath(band, colors.primary.copy(alpha = 0.16f))
-            val line = Path().apply { through(run.map { Offset(xb(it), y(it.avg)) }, curved = true, move = true) }
+            val line = Path().apply { through(run.map { Offset(xb(it), y(it.avg)) }, move = true) }
             drawPath(line, colors.primary, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
 

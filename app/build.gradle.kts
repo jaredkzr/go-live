@@ -74,6 +74,14 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.work.runtime.ktx)
+    // QR scanning for pairing with golive-server; Google Play services draws
+    // the scanner, so the app needs no camera permission.
+    implementation(libs.play.services.code.scanner)
+    // The scanner brings fragment 1.0.0, too old for registerForActivityResult.
+    implementation(libs.androidx.fragment)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
+    // Android's org.json is a stub in JVM tests; ServerData's tests need the real one.
+    testImplementation(libs.org.json)
 }

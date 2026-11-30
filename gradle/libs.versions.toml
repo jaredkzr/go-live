@@ -6,6 +6,10 @@ activityCompose = "1.13.0"
 composeBom = "2026.09.00"
 lifecycle = "2.11.0"
 junit = "4.13.2"
+work = "2.12.0"
+codeScanner = "16.1.0"
+fragment = "1.9.1"
+orgJson = "20260814"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -20,6 +24,10 @@ androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lif
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
+org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
+androidx-fragment = { group = "androidx.fragment", name = "fragment", version.ref = "fragment" }
+play-services-code-scanner = { group = "com.google.android.gms", name = "play-services-code-scanner", version.ref = "codeScanner" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -57,6 +57,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import android.text.format.DateUtils
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import sh.kizer.golive.ServerSync
+import sh.kizer.golive.Sync
 import sh.kizer.golive.Units
 import java.time.Instant
 import java.time.ZoneId
@@ -76,6 +82,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val exportMessage by vm.exportMessage.collectAsStateWithLifecycle()
     val backup by vm.repo.backupInfo.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
+    val syncState by vm.repo.sync.state.collectAsStateWithLifecycle()
     val units by vm.repo.units.collectAsStateWithLifecycle()
     val knownCorrection by vm.repo.temperatureCorrection.collectAsStateWithLifecycle()
     val correctionState by vm.correction.collectAsStateWithLifecycle()
@@ -185,6 +192,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
 
+            Section("Server sync") { ServerSyncSection(vm) }
+
             Section("Data") {
                 val s = stats
                 Body(
@@ -230,7 +239,16 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete all readings?") },
-            text = { Text("This removes every stored reading from this phone. Export a CSV first to keep a copy.") },
+            text = {
+                Text(
+                    if (syncState.pairing != null) {
+                        "This removes every stored reading from this phone. The server keeps its copy, and the next sync " +
+                            "(or Sync now) brings the whole history back, including this phone's own readings."
+                    } else {
+                        "This removes every stored reading from this phone. Export a CSV first to keep a copy."
+                    },
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; vm.clearData() }) { Text("Delete") }
             },
@@ -337,6 +355,116 @@ private fun CorrectionDialog(state: MainViewModel.CorrectionState, units: Units,
                 TextButton(onClick = { vm.closeCorrection() }) { Text("Cancel") }
             }
         },
+    )
+}
+
+/** Pairing with golive-server and how sending is going. */
+@Composable
+private fun ServerSyncSection(vm: MainViewModel) {
+    val context = LocalContext.current
+    val s by vm.repo.sync.state.collectAsStateWithLifecycle()
+    val now by vm.now.collectAsStateWithLifecycle()
+    val pairMessage by vm.pairMessage.collectAsStateWithLifecycle()
+    var confirmUnpair by remember { mutableStateOf(false) }
+    val scan = {
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(context, options).startScan()
+            .addOnSuccessListener { code ->
+                val p = Sync.parsePairLink(code.rawValue ?: "")
+                vm.pairMessage.value = if (p == null) {
+                    "That isn't a Go Live pairing code. On the server's dashboard: Data → Phones → Pair a phone."
+                } else {
+                    null
+                }
+                if (p != null) vm.pendingPairing.value = p
+            }
+            .addOnFailureListener { vm.pairMessage.value = "Couldn't scan: ${it.message}" }
+        Unit
+    }
+    val pairing = s.pairing
+    if (pairing == null) {
+        Body(
+            "Send this phone's readings to your golive-server over Tailscale, so its dashboard has them too, " +
+                "including readings from away from home. On the dashboard, open Data → Phones: on this phone, " +
+                "tap Pair this phone; on another screen, scan its code.",
+        )
+        FilledTonalButton(onClick = scan) { Text("Scan pairing code") }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Send readings", style = MaterialTheme.typography.bodyLarge)
+                Body("Paired as “${pairing.name}” with ${pairing.url.toUri().host ?: pairing.url}.")
+            }
+            Switch(checked = s.enabled && !s.unpaired, enabled = !s.unpaired, onCheckedChange = vm.repo.sync::setEnabled)
+        }
+        Body(syncStatus(s, now))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (s.unpaired) {
+                FilledTonalButton(onClick = { vm.repo.sync.retry() }) { Text("Try again") }
+                OutlinedButton(onClick = scan) { Text("Scan code") }
+            } else {
+                FilledTonalButton(onClick = { vm.repo.sync.syncNow() }, enabled = s.enabled && !s.running) {
+                    Text(if (s.running) "Syncing…" else "Sync now")
+                }
+            }
+            TextButton(onClick = { confirmUnpair = true }) { Text("Unpair") }
+        }
+    }
+    pairMessage?.let { Body(it) }
+
+    if (confirmUnpair) {
+        AlertDialog(
+            onDismissRequest = { confirmUnpair = false },
+            title = { Text("Unpair from the server?") },
+            text = {
+                Text(
+                    "This phone stops sending readings. What it already sent stays on the server; " +
+                        "remove the phone on the dashboard to revoke its key there too.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmUnpair = false; vm.repo.sync.unpair() }) { Text("Unpair") } },
+            dismissButton = { TextButton(onClick = { confirmUnpair = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun syncStatus(s: ServerSync.State, now: Long): String {
+    s.progress?.let { (done, total) -> return "${s.phase ?: "Sending"} history… ${"%,d".format(done)} of ${"%,d".format(total)}" }
+    if (s.running) return "Syncing…"
+    if (s.unpaired) return s.problem ?: "The server no longer knows this phone."
+    if (!s.enabled) return "Paused: readings stay on this phone until sending is back on."
+    val last = s.lastSync?.let {
+        "Last sync ${DateUtils.getRelativeTimeSpanString(it, now, DateUtils.MINUTE_IN_MILLIS)} · ${"%,d".format(s.sent)} sent"
+    }
+    return listOfNotNull(s.problem, last).joinToString("\n").ifEmpty { "Not synced yet. It runs every 15 minutes, or now with Sync now." }
+}
+
+/** Asks before pairing with a server from a scanned code or an opened link. */
+@Composable
+fun PairDialog(vm: MainViewModel, onPaired: () -> Unit) {
+    val pending by vm.pendingPairing.collectAsStateWithLifecycle()
+    val current by vm.repo.sync.state.collectAsStateWithLifecycle()
+    val p = pending ?: return
+    val host = p.url.toUri().host ?: p.url
+    val replaces = current.pairing?.takeIf { it.url != p.url || it.id != p.id }
+    AlertDialog(
+        onDismissRequest = { vm.pendingPairing.value = null },
+        title = { Text("Pair with golive-server?") },
+        text = {
+            Text(
+                "Send this phone's readings to $host as “${p.name}”, every 15 minutes and on Sync now. " +
+                    "The readings already on this phone go first." +
+                    (replaces?.let { "\n\nThis replaces the pairing with ${it.url.toUri().host} as “${it.name}”." } ?: ""),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                vm.repo.sync.pair(p)
+                vm.pendingPairing.value = null
+                onPaired()
+            }) { Text("Pair") }
+        },
+        dismissButton = { TextButton(onClick = { vm.pendingPairing.value = null }) { Text("Cancel") } },
     )
 }
 

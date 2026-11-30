@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Only for sending readings to a paired golive-server (Settings → Server sync). -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".GoLiveApp"
@@ -30,12 +32,24 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Pairing with golive-server: its dashboard's Pair this phone, or its QR code. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="golive" android:host="pair" />
+            </intent-filter>
         </activity>
 
         <service
             android:name=".ScanService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- Re-posts the collecting notification when it's swiped away. -->
+        <receiver
+            android:name=".Notifications$Reposter"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"
