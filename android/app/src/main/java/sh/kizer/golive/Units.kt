@@ -26,27 +26,12 @@ data class Units(val fahrenheit: Boolean = false, val pmUsAqi: Boolean = false) 
     }
 }
 
-/** US AQI from PM2.5, as the Go computes it (airgradient-common aqi.cpp, 2024 EPA breakpoints). */
+/** US AQI from PM2.5, as the Go computes it: shared/spec.json's segments, truncated like the firmware. */
 object Aqi {
-    private class Segment(val pmHigh: Double, val aqiLow: Double, val aqiHigh: Double, val pmLow: Double, val pmFrom: Double)
-
-    // Mirrors the firmware's interpolation constants exactly, including its
-    // use of 9.0 (not 9.1) as the second segment's starting concentration.
-    private val SEGMENTS = listOf(
-        Segment(9.0, 0.0, 50.0, 0.0, 0.0),
-        Segment(35.4, 51.0, 100.0, 9.1, 9.0),
-        Segment(55.4, 101.0, 150.0, 35.5, 35.5),
-        Segment(125.4, 151.0, 200.0, 55.5, 55.5),
-        Segment(225.4, 201.0, 300.0, 125.5, 125.5),
-        Segment(325.4, 301.0, 500.0, 225.5, 225.5),
-    )
-
     fun fromPm25(pm: Double): Int {
         if (pm.isNaN() || pm < 0) return 0
-        for (s in SEGMENTS) {
-            if (pm <= s.pmHigh) {
-                return ((s.aqiHigh - s.aqiLow) / (s.pmHigh - s.pmLow) * (pm - s.pmFrom) + s.aqiLow).toInt()
-            }
+        for ((pmHigh, aqiLow, aqiHigh, pmLow, pmFrom) in Spec.AQI_PM25) {
+            if (pm <= pmHigh) return ((aqiHigh - aqiLow) / (pmHigh - pmLow) * (pm - pmFrom) + aqiLow).toInt()
         }
         return 500
     }

@@ -1,0 +1,161 @@
+{
+ "_doc": "BTHome v2 service data (after the 0xFCD2 UUID) and what it decodes to; null: rejected. From products/go/tests/go_bthome.tests.cpp in jaredkzr/firmware-core. looks_like_go: the Go always sends CO2 or PM.",
+ "packets": [
+  {
+   "name": "full Go packet",
+   "hex": "4000070157022a090d0d000e12001267022e2e3d0800",
+   "packet": {
+    "packet_id": 7,
+    "battery": 87.0,
+    "temperature": 23.46,
+    "humidity": 46.0,
+    "pm1": 8.0,
+    "pm25": 13.0,
+    "pm10": 18.0,
+    "co2": 615.0,
+    "trigger": false,
+    "truncated": false
+   },
+   "looks_like_go": true
+  },
+  {
+   "name": "skips NOx from older firmware",
+   "hex": "4000073e010000002e2e",
+   "packet": {
+    "packet_id": 7,
+    "battery": null,
+    "temperature": null,
+    "humidity": 46.0,
+    "pm1": null,
+    "pm25": null,
+    "pm10": null,
+    "co2": null,
+    "trigger": false,
+    "truncated": false
+   },
+   "looks_like_go": false
+  },
+  {
+   "name": "packet id only",
+   "hex": "4000ff",
+   "packet": {
+    "packet_id": 255,
+    "battery": null,
+    "temperature": null,
+    "humidity": null,
+    "pm1": null,
+    "pm25": null,
+    "pm10": null,
+    "co2": null,
+    "trigger": false,
+    "truncated": false
+   },
+   "looks_like_go": false
+  },
+  {
+   "name": "negative temperature",
+   "hex": "4002f3fd",
+   "packet": {
+    "packet_id": null,
+    "battery": null,
+    "temperature": -5.25,
+    "humidity": null,
+    "pm1": null,
+    "pm25": null,
+    "pm10": null,
+    "co2": null,
+    "trigger": false,
+    "truncated": false
+   },
+   "looks_like_go": false
+  },
+  {
+   "name": "encrypted",
+   "hex": "410001",
+   "packet": null
+  },
+  {
+   "name": "another BTHome version",
+   "hex": "200001",
+   "packet": null
+  },
+  {
+   "name": "empty",
+   "hex": "",
+   "packet": null
+  },
+  {
+   "name": "stops at an unknown object",
+   "hex": "400001f0122003",
+   "packet": {
+    "packet_id": 1,
+    "battery": null,
+    "temperature": null,
+    "humidity": null,
+    "pm1": null,
+    "pm25": null,
+    "pm10": null,
+    "co2": null,
+    "trigger": false,
+    "truncated": true
+   },
+   "looks_like_go": false
+  },
+  {
+   "name": "stops at a truncated object",
+   "hex": "4000011220",
+   "packet": {
+    "packet_id": 1,
+    "battery": null,
+    "temperature": null,
+    "humidity": null,
+    "pm1": null,
+    "pm25": null,
+    "pm10": null,
+    "co2": null,
+    "trigger": false,
+    "truncated": true
+   },
+   "looks_like_go": false
+  }
+ ],
+ "_units": "The scan response's manufacturer data after company id 0xFFFF: version 1, flags (0x01 °F, 0x02 US AQI); null: not understood.",
+ "units": [
+  {
+   "hex": "0100",
+   "units": {
+    "fahrenheit": false,
+    "pm_us_aqi": false
+   }
+  },
+  {
+   "hex": "0101",
+   "units": {
+    "fahrenheit": true,
+    "pm_us_aqi": false
+   }
+  },
+  {
+   "hex": "0103",
+   "units": {
+    "fahrenheit": true,
+    "pm_us_aqi": true
+   }
+  },
+  {
+   "hex": "0107",
+   "units": {
+    "fahrenheit": true,
+    "pm_us_aqi": true
+   }
+  },
+  {
+   "hex": "0203",
+   "units": null
+  },
+  {
+   "hex": "01",
+   "units": null
+  }
+ ]
+}

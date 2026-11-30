@@ -1,0 +1,56 @@
+{
+ "_doc": "Export lines (after the spec's csv_header) for readings, with the time in a fixed UTC offset to the second.",
+ "rows": [
+  {
+   "offset": "-07:00",
+   "reading": {
+    "time": 1791763200000,
+    "device": "10:BD:A3:E5:10:1A",
+    "packet_id": 7,
+    "pm25": 13.0,
+    "co2": 615.0,
+    "temperature": 23.46,
+    "humidity": 46.0,
+    "pm1": 8.0,
+    "pm10": null,
+    "battery": 87.0,
+    "rssi": -61
+   },
+   "line": "2026-10-11T17:00:00-07:00,1791763200000,10:BD:A3:E5:10:1A,7,13,615,23.46,46,8,,87,-61"
+  },
+  {
+   "offset": "+00:00",
+   "reading": {
+    "time": 1791763200999,
+    "device": "10:BD:A3:E5:10:1A",
+    "packet_id": 8,
+    "pm25": null,
+    "co2": 640.0,
+    "temperature": null,
+    "humidity": null,
+    "pm1": null,
+    "pm10": null,
+    "battery": null,
+    "rssi": null
+   },
+   "line": "2026-10-12T00:00:00+00:00,1791763200999,10:BD:A3:E5:10:1A,8,,640,,,,,,"
+  },
+  {
+   "offset": "+05:30",
+   "reading": {
+    "time": 1791763200000,
+    "device": "10:BD:A3:E5:10:1A",
+    "packet_id": 7,
+    "pm25": null,
+    "co2": null,
+    "temperature": -5.25,
+    "humidity": null,
+    "pm1": null,
+    "pm10": 18.5,
+    "battery": null,
+    "rssi": null
+   },
+   "line": "2026-10-12T05:30:00+05:30,1791763200000,10:BD:A3:E5:10:1A,7,,,-5.25,,,18.5,,"
+  }
+ ]
+}

@@ -7,8 +7,7 @@ use chrono::{DateTime, Local, TimeZone};
 
 use crate::db::Reading;
 
-pub const HEADER: &str =
-    "time,time_ms,device,packet_id,pm25_ugm3,co2_ppm,temperature_c,humidity_pct,pm1_ugm3,pm10_ugm3,battery_pct,rssi_dbm";
+pub const HEADER: &str = crate::spec::CSV_HEADER;
 
 /// A text field, quoted when it holds a comma, quote or line break.
 pub fn field(s: &str) -> String {

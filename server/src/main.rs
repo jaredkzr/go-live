@@ -13,9 +13,12 @@ mod live;
 mod metric;
 mod pairing;
 mod recorder;
+mod spec;
 mod topbar;
 mod tray;
 mod trend;
+#[cfg(test)]
+mod vectors;
 
 use std::path::PathBuf;
 use std::sync::{Arc, mpsc};

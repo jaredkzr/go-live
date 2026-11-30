@@ -1,9 +1,12 @@
-//! Metrics, health bands and units. Mirrors Go Live's (sh.kizer.golive)
-//! `Reading.kt` and `Units.kt`: keep them in step.
+//! Metrics, health bands and units. The tables come from `shared/spec.json`
+//! (see `spec.rs`), shared with Go Live's `Reading.kt` and `Units.kt`; the
+//! shared cases in `shared/vectors` hold both to the same results.
 
 use crate::bthome::Units;
+use crate::spec::{self, MetricSpec};
 
-/// Status levels, in the order of the US EPA AQI colours (green to maroon).
+/// Status levels, in the order of the US EPA AQI colours (green to maroon),
+/// and of `levels` in the spec.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
     Good,
@@ -14,73 +17,36 @@ pub enum Level {
     Hazardous,
 }
 
+const _: () = assert!(spec::LEVEL_KEYS.len() == 6, "spec.json's levels must match Level");
+
 impl Level {
+    #[cfg(test)]
+    pub const ALL: [Level; 6] = [Level::Good, Level::Moderate, Level::Poor, Level::Bad, Level::VeryBad, Level::Hazardous];
+
     pub fn key(self) -> &'static str {
-        match self {
-            Level::Good => "good",
-            Level::Moderate => "moderate",
-            Level::Poor => "poor",
-            Level::Bad => "bad",
-            Level::VeryBad => "very_bad",
-            Level::Hazardous => "hazardous",
-        }
+        spec::LEVEL_KEYS[self as usize]
     }
 
     pub fn rgb(self) -> [u8; 3] {
-        match self {
-            Level::Good => [0x0C, 0xA3, 0x0C],
-            Level::Moderate => [0xFA, 0xB2, 0x19],
-            Level::Poor => [0xEC, 0x83, 0x5A],
-            Level::Bad => [0xD0, 0x3B, 0x3B],
-            Level::VeryBad => [0x8F, 0x3F, 0x97],
-            Level::Hazardous => [0x7E, 0x00, 0x23],
-        }
+        spec::LEVEL_RGB[self as usize]
+    }
+
+    pub fn hex(self) -> String {
+        let [r, g, b] = self.rgb();
+        format!("#{r:02x}{g:02x}{b:02x}")
     }
 }
 
-/// A band covers values up to and including `up_to`.
+/// A band covers values up to and including `up_to`. `range` is how it reads
+/// in a health-ranges table (in the metric's unit), and `aqi` its US AQI span
+/// where the band is an AQI category.
 pub struct Band {
     pub up_to: f64,
     pub level: Level,
     pub label: &'static str,
+    pub range: &'static str,
+    pub aqi: Option<&'static str>,
 }
-
-const fn band(up_to: f64, level: Level, label: &'static str) -> Band {
-    Band { up_to, level, label }
-}
-
-// US EPA (2024) AQI breakpoints, as in the firmware's aqi.cpp.
-const PM25_BANDS: &[Band] = &[
-    band(9.0, Level::Good, "Good"),
-    band(35.4, Level::Moderate, "Moderate"),
-    band(55.4, Level::Poor, "Unhealthy for sensitive"),
-    band(125.4, Level::Bad, "Unhealthy"),
-    band(225.4, Level::VeryBad, "Very unhealthy"),
-    band(f64::MAX, Level::Hazardous, "Hazardous"),
-];
-
-// US EPA PM10 AQI breakpoints. The Go has no PM10 AQI, so values stay in µg/m³.
-const PM10_BANDS: &[Band] = &[
-    band(54.0, Level::Good, "Good"),
-    band(154.0, Level::Moderate, "Moderate"),
-    band(254.0, Level::Poor, "Unhealthy for sensitive"),
-    band(354.0, Level::Bad, "Unhealthy"),
-    band(424.0, Level::VeryBad, "Very unhealthy"),
-    band(f64::MAX, Level::Hazardous, "Hazardous"),
-];
-
-const CO2_BANDS: &[Band] = &[
-    band(800.0, Level::Good, "Good"),
-    band(1000.0, Level::Moderate, "Moderate"),
-    band(1500.0, Level::Poor, "Poor"),
-    band(f64::MAX, Level::Bad, "High"),
-];
-
-const BATTERY_BANDS: &[Band] = &[
-    band(10.0, Level::Bad, "Low"),
-    band(25.0, Level::Moderate, "Getting low"),
-    band(f64::MAX, Level::Good, "OK"),
-];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Metric {
@@ -93,8 +59,10 @@ pub enum Metric {
     Battery,
 }
 
+const _: () = assert!(spec::METRICS.len() == 7, "spec.json's metrics must match Metric");
+
 impl Metric {
-    /// In Go Live's display order.
+    /// In Go Live's display order, which is the spec's.
     pub const ALL: [Metric; 7] = [
         Metric::Pm25,
         Metric::Pm1,
@@ -105,29 +73,17 @@ impl Metric {
         Metric::Battery,
     ];
 
+    fn spec(self) -> &'static MetricSpec {
+        &spec::METRICS[self as usize]
+    }
+
     pub fn label(self) -> &'static str {
-        match self {
-            Metric::Pm25 => "PM2.5",
-            Metric::Pm1 => "PM1.0",
-            Metric::Pm10 => "PM10",
-            Metric::Co2 => "CO₂",
-            Metric::Temperature => "Temperature",
-            Metric::Humidity => "Humidity",
-            Metric::Battery => "Battery",
-        }
+        self.spec().label
     }
 
     /// Stable name: the database column, the API's metric parameter.
     pub fn key(self) -> &'static str {
-        match self {
-            Metric::Pm25 => "pm25",
-            Metric::Pm1 => "pm1",
-            Metric::Pm10 => "pm10",
-            Metric::Co2 => "co2",
-            Metric::Temperature => "temperature",
-            Metric::Humidity => "humidity",
-            Metric::Battery => "battery",
-        }
+        self.spec().key
     }
 
     pub fn from_key(key: &str) -> Option<Metric> {
@@ -149,53 +105,20 @@ impl Metric {
     }
 
     pub fn base_unit(self) -> &'static str {
-        match self {
-            Metric::Pm25 | Metric::Pm1 | Metric::Pm10 => "µg/m³",
-            Metric::Co2 => "ppm",
-            Metric::Temperature => "°C",
-            Metric::Humidity | Metric::Battery => "%",
-        }
+        self.spec().unit
     }
 
     pub fn decimals(self) -> usize {
-        if self == Metric::Temperature { 1 } else { 0 }
+        self.spec().decimals
     }
 
     pub fn bands(self) -> &'static [Band] {
-        match self {
-            Metric::Pm25 => PM25_BANDS,
-            Metric::Pm10 => PM10_BANDS,
-            Metric::Co2 => CO2_BANDS,
-            Metric::Battery => BATTERY_BANDS,
-            // No official PM1.0 bands, so no status.
-            Metric::Pm1 | Metric::Temperature | Metric::Humidity => &[],
-        }
+        self.spec().bands
     }
 
     /// Explains the health ranges; None for metrics without them.
     pub fn guidance(self) -> Option<&'static str> {
-        Some(match self {
-            Metric::Pm25 => {
-                "US EPA Air Quality Index categories (2024). They are defined on 24-hour averages, so a short \
-                 spike is a smaller exposure than its category suggests. The WHO 2021 guideline is \
-                 15 µg/m³ as a 24-hour average and 5 µg/m³ as an annual average."
-            }
-            Metric::Pm1 => {
-                "There are no official health ranges for PM1.0. These finest particles are part of PM2.5, \
-                 so the PM2.5 ranges are a conservative guide."
-            }
-            Metric::Pm10 => {
-                "US EPA Air Quality Index categories, defined on 24-hour averages. The WHO 2021 guideline \
-                 is 45 µg/m³ as a 24-hour average and 15 µg/m³ as an annual average."
-            }
-            Metric::Co2 => {
-                "Indoor ventilation guidance, not a toxicity scale: outdoor air is about 420 ppm, and indoor \
-                 CO₂ rises with exhaled air. Rooms above about 1000 ppm feel stuffy, and some studies find \
-                 poorer concentration and decision-making there. The US workplace limit (OSHA) is 5000 ppm \
-                 averaged over 8 hours."
-            }
-            _ => return None,
-        })
+        self.spec().guidance
     }
 
     pub fn band(self, value: f64) -> Option<&'static Band> {
@@ -228,9 +151,13 @@ impl Metric {
         }
     }
 
-    /// The number as shown, without the unit.
+    /// The number as shown, without the unit. Halves round away from zero, as
+    /// in Go Live (Rust's own formatting would round 23.45 down to 23.4).
     pub fn format(self, value: f64, units: Units) -> String {
-        format!("{:.*}", self.decimals(), self.display(value, units))
+        let d = self.decimals();
+        let scale = 10f64.powi(d as i32);
+        let v = (self.display(value, units) * scale).round() / scale;
+        format!("{:.*}", d, if v == 0.0 { 0.0 } else { v })
     }
 
     /// The number and unit, for one-line summaries.
@@ -244,23 +171,13 @@ impl Metric {
     }
 }
 
-/// US AQI from PM2.5, as the Go computes it (airgradient-common aqi.cpp, 2024
-/// EPA breakpoints). Mirrors the firmware's interpolation constants exactly,
-/// including its use of 9.0 (not 9.1) as the second segment's starting
-/// concentration. Segments: (pm high, aqi low, aqi high, pm low, pm from).
+/// US AQI from PM2.5, as the Go computes it (the spec's `aqi_pm25` segments:
+/// pm high, aqi low, aqi high, pm low, pm from), truncated like the firmware.
 pub fn aqi_from_pm25(pm: f64) -> i32 {
-    const SEGMENTS: [(f64, f64, f64, f64, f64); 6] = [
-        (9.0, 0.0, 50.0, 0.0, 0.0),
-        (35.4, 51.0, 100.0, 9.1, 9.0),
-        (55.4, 101.0, 150.0, 35.5, 35.5),
-        (125.4, 151.0, 200.0, 55.5, 55.5),
-        (225.4, 201.0, 300.0, 125.5, 125.5),
-        (325.4, 301.0, 500.0, 225.5, 225.5),
-    ];
     if pm.is_nan() || pm < 0.0 {
         return 0;
     }
-    for (pm_high, aqi_low, aqi_high, pm_low, pm_from) in SEGMENTS {
+    for [pm_high, aqi_low, aqi_high, pm_low, pm_from] in spec::AQI_PM25 {
         if pm <= pm_high {
             return ((aqi_high - aqi_low) / (pm_high - pm_low) * (pm - pm_from) + aqi_low) as i32;
         }
@@ -278,7 +195,7 @@ pub struct ReadingFilter {
 
 impl ReadingFilter {
     /// The same packet id after this long is a new measurement (the id wraps at 256).
-    const REPEAT_GAP_S: f64 = 30.0 * 60.0;
+    const REPEAT_GAP_S: f64 = spec::REPEAT_GAP_MS as f64 / 1000.0;
 
     /// True when this broadcast is a new measurement; remembers it if so.
     pub fn accept(&mut self, packet_id: u8, time_s: f64) -> bool {
@@ -296,16 +213,6 @@ impl ReadingFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn aqi_matches_firmware_breakpoints() {
-        assert_eq!(aqi_from_pm25(0.0), 0);
-        assert_eq!(aqi_from_pm25(9.0), 50);
-        assert_eq!(aqi_from_pm25(12.0), 56);
-        assert_eq!(aqi_from_pm25(35.4), 100);
-        assert_eq!(aqi_from_pm25(400.0), 500);
-        assert_eq!(aqi_from_pm25(-1.0), 0);
-    }
 
     #[test]
     fn formats_in_the_chosen_units() {
@@ -330,19 +237,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn bands_include_their_upper_bound() {
-        assert_eq!(Metric::Co2.band(800.0).unwrap().level, Level::Good);
-        assert_eq!(Metric::Co2.band(801.0).unwrap().level, Level::Moderate);
-        assert!(Metric::Temperature.band(20.0).is_none());
-    }
-
-    #[test]
-    fn filter_drops_repeats_until_the_gap() {
-        let mut f = ReadingFilter::default();
-        assert!(f.accept(5, 0.0));
-        assert!(!f.accept(5, 60.0));
-        assert!(f.accept(6, 61.0));
-        assert!(f.accept(6, 61.0 + 31.0 * 60.0));
-    }
 }

@@ -25,13 +25,13 @@ import androidx.compose.ui.unit.dp
 import sh.kizer.golive.Axis
 import sh.kizer.golive.Bucket
 import sh.kizer.golive.ServerData
-import sh.kizer.golive.Smoothing
+import sh.kizer.golive.Gaps
 import sh.kizer.golive.Units
 import java.time.ZoneId
 import kotlin.math.abs
 
-/** Runs of buckets split only at real outages (Smoothing.gapMs), so those show as breaks. */
-private fun runs(buckets: List<Bucket>, bucketMs: Long) = Smoothing.runs(buckets, Smoothing.gapMs(bucketMs))
+/** Runs of buckets split only at real outages (Gaps.gapMs), so those show as breaks. */
+private fun runs(buckets: List<Bucket>, bucketMs: Long) = Gaps.runs(buckets, Gaps.gapMs(bucketMs))
 
 /** Continues this path through [pts] in straight segments, starting with a move when [move]. */
 private fun Path.through(pts: List<Offset>, move: Boolean) {

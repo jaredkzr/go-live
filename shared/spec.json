@@ -1,0 +1,111 @@
+{
+  "_doc": "Constants both receivers share. server/build.rs turns this into Rust and android/app/build.gradle.kts into Kotlin; the web gets it from /api/meta and /spec.css. Change it here only.",
+  "levels": [
+    { "key": "good", "color": "#0ca30c" },
+    { "key": "moderate", "color": "#fab219" },
+    { "key": "poor", "color": "#ec835a" },
+    { "key": "bad", "color": "#d03b3b" },
+    { "key": "very_bad", "color": "#8f3f97" },
+    { "key": "hazardous", "color": "#7e0023" }
+  ],
+  "metrics": [
+    {
+      "key": "pm25", "label": "PM2.5", "unit": "µg/m³", "decimals": 0,
+      "_bands": "US EPA (2024) AQI breakpoints, as in the firmware's aqi.cpp.",
+      "bands": [
+        { "up_to": 9.0, "level": "good", "label": "Good", "range": "0–9.0", "aqi": "0–50" },
+        { "up_to": 35.4, "level": "moderate", "label": "Moderate", "range": "9.1–35.4", "aqi": "51–100" },
+        { "up_to": 55.4, "level": "poor", "label": "Unhealthy for sensitive", "range": "35.5–55.4", "aqi": "101–150" },
+        { "up_to": 125.4, "level": "bad", "label": "Unhealthy", "range": "55.5–125.4", "aqi": "151–200" },
+        { "up_to": 225.4, "level": "very_bad", "label": "Very unhealthy", "range": "125.5–225.4", "aqi": "201–300" },
+        { "up_to": null, "level": "hazardous", "label": "Hazardous", "range": "225.5+", "aqi": "301+" }
+      ],
+      "guidance": "US EPA Air Quality Index categories (2024). They are defined on 24-hour averages, so a short spike is a smaller exposure than its category suggests. The WHO 2021 guideline is 15 µg/m³ as a 24-hour average and 5 µg/m³ as an annual average."
+    },
+    {
+      "key": "pm1", "label": "PM1.0", "unit": "µg/m³", "decimals": 0,
+      "_bands": "No official PM1.0 bands, so no status.",
+      "bands": [],
+      "guidance": "There are no official health ranges for PM1.0. These finest particles are part of PM2.5, so the PM2.5 ranges are a conservative guide."
+    },
+    {
+      "key": "pm10", "label": "PM10", "unit": "µg/m³", "decimals": 0,
+      "_bands": "US EPA PM10 AQI breakpoints. The Go has no PM10 AQI, so values stay in µg/m³.",
+      "bands": [
+        { "up_to": 54.0, "level": "good", "label": "Good", "range": "0–54", "aqi": "0–50" },
+        { "up_to": 154.0, "level": "moderate", "label": "Moderate", "range": "55–154", "aqi": "51–100" },
+        { "up_to": 254.0, "level": "poor", "label": "Unhealthy for sensitive", "range": "155–254", "aqi": "101–150" },
+        { "up_to": 354.0, "level": "bad", "label": "Unhealthy", "range": "255–354", "aqi": "151–200" },
+        { "up_to": 424.0, "level": "very_bad", "label": "Very unhealthy", "range": "355–424", "aqi": "201–300" },
+        { "up_to": null, "level": "hazardous", "label": "Hazardous", "range": "425+", "aqi": "301+" }
+      ],
+      "guidance": "US EPA Air Quality Index categories, defined on 24-hour averages. The WHO 2021 guideline is 45 µg/m³ as a 24-hour average and 15 µg/m³ as an annual average."
+    },
+    {
+      "key": "co2", "label": "CO₂", "unit": "ppm", "decimals": 0,
+      "bands": [
+        { "up_to": 800.0, "level": "good", "label": "Good", "range": "0–800" },
+        { "up_to": 1000.0, "level": "moderate", "label": "Moderate", "range": "801–1000" },
+        { "up_to": 1500.0, "level": "poor", "label": "Poor", "range": "1001–1500" },
+        { "up_to": null, "level": "bad", "label": "High", "range": "1500+" }
+      ],
+      "guidance": "Indoor ventilation guidance, not a toxicity scale: outdoor air is about 420 ppm, and indoor CO₂ rises with exhaled air. Rooms above about 1000 ppm feel stuffy, and some studies find poorer concentration and decision-making there. The US workplace limit (OSHA) is 5000 ppm averaged over 8 hours."
+    },
+    { "key": "temperature", "label": "Temperature", "unit": "°C", "decimals": 1, "bands": [] },
+    { "key": "humidity", "label": "Humidity", "unit": "%", "decimals": 0, "bands": [] },
+    {
+      "key": "battery", "label": "Battery", "unit": "%", "decimals": 0,
+      "bands": [
+        { "up_to": 10.0, "level": "bad", "label": "Low" },
+        { "up_to": 25.0, "level": "moderate", "label": "Getting low" },
+        { "up_to": null, "level": "good", "label": "OK" }
+      ]
+    }
+  ],
+  "_aqi_pm25": "US AQI from PM2.5 as the Go computes it (airgradient-common aqi.cpp, 2024 EPA breakpoints): [pm high, aqi low, aqi high, pm low, pm from]. Mirrors the firmware exactly, including 9.0 (not 9.1) as the second segment's starting concentration. Above the last segment: 500.",
+  "aqi_pm25": [
+    [9.0, 0, 50, 0.0, 0.0],
+    [35.4, 51, 100, 9.1, 9.0],
+    [55.4, 101, 150, 35.5, 35.5],
+    [125.4, 151, 200, 55.5, 55.5],
+    [225.4, 201, 300, 125.5, 125.5],
+    [325.4, 301, 500, 225.5, 225.5]
+  ],
+  "_repeat_gap_ms": "The same packet id after this long is a new measurement (the id wraps at 256).",
+  "repeat_gap_ms": 1800000,
+  "_duplicate_window_ms": "The same Go and packet id this close in time is one measurement; the desktop's copy wins.",
+  "duplicate_window_ms": 120000,
+  "trends": {
+    "ranges": [
+      { "key": "1h", "label": "1 h", "span_ms": 3600000 },
+      { "key": "4h", "label": "4 h", "span_ms": 14400000 },
+      { "key": "24h", "label": "24 h", "span_ms": 86400000 },
+      { "key": "7d", "label": "7 d", "span_ms": 604800000 },
+      { "key": "30d", "label": "30 d", "span_ms": 2592000000 },
+      { "key": "1y", "label": "1 y", "span_ms": 31536000000 }
+    ],
+    "target_points": 300,
+    "_nice_buckets_ms": "Bucket sizes that divide a day, so buckets line up with local hours and midnight.",
+    "nice_buckets_ms": [60000, 120000, 300000, 600000, 900000, 1800000, 3600000, 7200000, 10800000, 21600000, 43200000, 86400000],
+    "_gap": "A line breaks where the step between bucket starts is more than gap_buckets buckets and more than gap_min_ms: a missed bucket or two is not an outage, ten minutes without a reading is.",
+    "gap_buckets": 2,
+    "gap_min_ms": 600000
+  },
+  "_daily_max_weight_ms": "In daily summaries a reading stands for the time until the next one, up to this long.",
+  "daily_max_weight_ms": 600000,
+  "csv_header": "time,time_ms,device,packet_id,pm25_ugm3,co2_ppm,temperature_c,humidity_pct,pm1_ugm3,pm10_ugm3,battery_pct,rssi_dbm",
+  "pairing": { "link": "golive://pair", "version": 1, "token_prefix": "glp_", "token_hex_digits": 48, "name_max": 40 },
+  "palette": {
+    "_receivers": "Fixed categorical order: the desktop, then phones in pairing order; more phones than slots share the last.",
+    "receivers": {
+      "light": ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+      "dark": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
+    },
+    "mixed": { "light": "#9c9c9c", "dark": "#6b6b6b" },
+    "_sequential": "One hue, light to dark (dark mode: reversed steps), for days of metrics without health bands.",
+    "sequential": {
+      "light": ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"],
+      "dark": ["#0e3d7e", "#0f4a96", "#1b64be", "#257de0", "#519ced", "#84b9f3", "#b6d5f8"]
+    }
+  }
+}

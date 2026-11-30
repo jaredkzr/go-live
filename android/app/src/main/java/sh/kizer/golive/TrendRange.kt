@@ -2,19 +2,18 @@ package sh.kizer.golive
 
 import java.util.TimeZone
 
-private const val MINUTE = 60_000L
-private const val HOUR = 60 * MINUTE
-private const val DAY = 24 * HOUR
-
-/** A chart span; the bucket size comes from Resampling. */
-enum class TrendRange(val label: String, val spanMs: Long) {
-    HOUR_1("1 h", HOUR),
-    HOURS_4("4 h", 4 * HOUR),
-    DAY_1("24 h", DAY),
-    WEEK("7 d", 7 * DAY),
-    MONTH("30 d", 30 * DAY),
-    YEAR("1 y", 365 * DAY),
+/** A chart span, in the order of shared/spec.json's ranges; the bucket size comes from Resampling. */
+enum class TrendRange(val key: String) {
+    HOUR_1("1h"),
+    HOURS_4("4h"),
+    DAY_1("24h"),
+    WEEK("7d"),
+    MONTH("30d"),
+    YEAR("1y"),
     ;
+
+    val label: String get() = Spec.RANGES[ordinal].second
+    val spanMs: Long get() = Spec.RANGES[ordinal].third
 
     /** The window ending at [now], in Resampling's bucket size for this span. */
     fun window(now: Long, zone: TimeZone = TimeZone.getDefault()): Window = window(now, Resampling.bucketFor(spanMs), zone)
@@ -37,6 +36,19 @@ object Buckets {
     /** The start of the bucket holding [time]; matches the SQL in ReadingStore.series. */
     fun start(time: Long, bucketMs: Long, offsetMs: Long): Long =
         Math.floorDiv(time + offsetMs, bucketMs) * bucketMs - offsetMs
+
+    /** Aggregates over a window's buckets, weighting each average by its count. */
+    fun summary(window: Window, buckets: List<Bucket>): Bucket? {
+        val n = buckets.sumOf { it.count }
+        if (n == 0) return null
+        return Bucket(
+            start = window.from,
+            avg = buckets.sumOf { it.avg * it.count } / n,
+            min = buckets.minOf { it.min },
+            max = buckets.maxOf { it.max },
+            count = n,
+        )
+    }
 }
 
 /** Aggregates for one bucket, or for a whole window. */

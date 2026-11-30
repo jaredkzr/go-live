@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import sh.kizer.golive.Metric
+import sh.kizer.golive.Daily
 import sh.kizer.golive.ServerData
 import sh.kizer.golive.Units
 import java.time.LocalDate
@@ -118,7 +119,7 @@ fun DailyContent(
 }
 
 /** The fill for a day: its average's band, or its step on the month's ramp. */
-private fun dayFill(metric: Metric, day: ServerData.Day, days: List<ServerData.Day>, ramp: List<Color>): Color {
+private fun dayFill(metric: Metric, day: Daily.Day, days: List<Daily.Day>, ramp: List<Color>): Color {
     if (metric.bands.isNotEmpty()) metric.band(day.avg)?.let { return it.level.color() }
     val lo = days.minOf { it.avg }
     val hi = days.maxOf { it.avg }
@@ -193,7 +194,7 @@ private fun Calendar(metric: Metric, units: Units, month: Month, selected: Local
 
 /** What the colours mean: the bands, or the ramp's range. */
 @Composable
-private fun DayLegend(metric: Metric, units: Units, days: List<ServerData.Day>) {
+private fun DayLegend(metric: Metric, units: Units, days: List<Daily.Day>) {
     val dark = isSystemInDarkTheme()
     Column(Modifier.padding(top = 10.dp, start = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (metric.bands.isNotEmpty()) {
@@ -218,7 +219,7 @@ private fun DayDetail(
     vm: MainViewModel,
     metric: Metric,
     units: Units,
-    day: ServerData.Day,
+    day: Daily.Day,
     colorOf: (Long?) -> Color,
     bucketColor: (ServerData.Receivers) -> Color,
 ) {
@@ -271,7 +272,7 @@ private fun DayDetail(
 
 /** A bar of the day's time in each band, with each band named beside its share. */
 @Composable
-private fun BandTime(metric: Metric, day: ServerData.Day) {
+private fun BandTime(metric: Metric, day: Daily.Day) {
     val parts = metric.bands.mapIndexedNotNull { i, b -> day.bandMs.getOrNull(i)?.takeIf { it > 0 }?.let { b to it } }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Time in each band", style = MaterialTheme.typography.labelLarge)

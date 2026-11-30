@@ -5,9 +5,11 @@ use std::io::Read;
 
 use sha2::{Digest, Sha256};
 
+use crate::spec;
+
 /// Phone tokens start with this, so they can't be mistaken for the admin token.
-pub const TOKEN_PREFIX: &str = "glp_";
-const NAME_MAX: usize = 40;
+pub const TOKEN_PREFIX: &str = spec::TOKEN_PREFIX;
+const NAME_MAX: usize = spec::NAME_MAX;
 
 /// `n` random bytes as hex.
 pub fn random_hex(n: usize) -> std::io::Result<String> {
@@ -22,7 +24,7 @@ fn hex(bytes: &[u8]) -> String {
 
 /// A fresh phone token: the prefix and 192 random bits.
 pub fn new_token() -> std::io::Result<String> {
-    Ok(format!("{TOKEN_PREFIX}{}", random_hex(24)?))
+    Ok(format!("{TOKEN_PREFIX}{}", random_hex(spec::TOKEN_HEX_DIGITS / 2)?))
 }
 
 /// What the database keeps instead of the token.
@@ -52,7 +54,9 @@ fn encode(s: &str) -> String {
 /// The link Go Live opens to pair: the server to send to, and who it is there.
 pub fn pair_url(server: &str, id: i64, name: &str, token: &str) -> String {
     format!(
-        "golive://pair?v=1&url={}&id={id}&name={}&token={}",
+        "{}?v={}&url={}&id={id}&name={}&token={}",
+        spec::PAIR_LINK,
+        spec::PAIR_VERSION,
         encode(server.trim_end_matches('/')),
         encode(name),
         encode(token)

@@ -1,0 +1,89 @@
+{
+ "_doc": "GET /api/changes?after=0&limit=2 after these rows were stored in order (receiver: a phone's server id, or null for the desktop), with phone 1 \"Tablet\" paired at 1791763000000. `response` is the server's answer exactly.",
+ "phones": [
+  {
+   "name": "Tablet",
+   "paired_at": 1791763000000
+  }
+ ],
+ "rows": [
+  {
+   "reading": {
+    "time": 1791763200000,
+    "device": "10:BD:A3:E5:10:1A",
+    "packet_id": 7,
+    "pm25": 4.0,
+    "co2": 640.0,
+    "temperature": 21.5,
+    "rssi": -60
+   },
+   "receiver": null
+  },
+  {
+   "reading": {
+    "time": 1791763260000,
+    "device": "10:BD:A3:E5:10:1A",
+    "packet_id": 8,
+    "pm25": 5.0,
+    "humidity": 45.5,
+    "battery": 87.0
+   },
+   "receiver": 1
+  },
+  {
+   "reading": {
+    "time": 1791763320000,
+    "device": "10:BD:A3:E5:10:1A",
+    "packet_id": 9,
+    "co2": 650.0
+   },
+   "receiver": null
+  }
+ ],
+ "response": {
+  "next": 2,
+  "phones": [
+   {
+    "id": 1,
+    "last_push": null,
+    "name": "Tablet",
+    "paired_at": 1791763000000,
+    "readings": 1,
+    "revoked_at": null
+   }
+  ],
+  "readings": [
+   {
+    "battery": null,
+    "co2": 640.0,
+    "device": "10:BD:A3:E5:10:1A",
+    "humidity": null,
+    "packet_id": 7,
+    "phone_id": null,
+    "pm1": null,
+    "pm10": null,
+    "pm25": 4.0,
+    "rssi": -60,
+    "seq": 1,
+    "temperature": 21.5,
+    "time": 1791763200000
+   },
+   {
+    "battery": 87.0,
+    "co2": null,
+    "device": "10:BD:A3:E5:10:1A",
+    "humidity": 45.5,
+    "packet_id": 8,
+    "phone_id": 1,
+    "pm1": null,
+    "pm10": null,
+    "pm25": 5.0,
+    "rssi": null,
+    "seq": 2,
+    "temperature": null,
+    "time": 1791763260000
+   }
+  ],
+  "remaining": 1
+ }
+}

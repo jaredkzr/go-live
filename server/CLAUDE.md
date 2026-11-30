@@ -5,11 +5,15 @@ See [README.md](README.md) for what the server does, its API and how to run it.
 - Rust 2024, one binary: axum + tokio for HTTP, rusqlite (bundled), zbus
   (blocking) for BlueZ. The scanner and the recorder run on their own
   threads; database work in handlers goes through `spawn_blocking`.
-- `bthome.rs` and `metric.rs` mirror the Android app (`../android/app/src/main/java/sh/kizer/golive`:
-  `Bthome.kt`, `Reading.kt`, `Units.kt`) and the firmware's `go_bthome.cpp`.
-  Keep them in step, test vectors included. `web/app.js` mirrors
-  `aqi_from_pm25`. They came from Go Live desktop, which was deleted on
-  2026-11-29; these copies are now the Linux reference.
+- Constants shared with the Android app (bands, AQI, buckets, gap rule,
+  duplicate window, pairing, colours) live in `../shared/spec.json`.
+  `build.rs` generates `spec.rs` (wrapped by `src/spec.rs`) and `/spec.css`,
+  and `/api/meta` hands them to `web/app.js`. Edit the JSON, never a copy.
+- The logic both receivers implement (decoder, bands and formatting, buckets,
+  filter, dedup, daily, CSV, pairing, the push and changes API) is held to
+  `../shared/vectors` by `src/vectors.rs` and the `shared_*` API tests. The
+  app's `VectorsTest.kt` runs the same files. Change behaviour by changing the
+  vectors, then both sides.
 - The top bar (`tray.rs`, `topbar.rs`) is a client: it reads `/api/latest`
   over HTTP and never touches BlueZ or the database.
 - Every reading has a receiver: `phone_id` NULL is this machine's scanner.

@@ -1,0 +1,173 @@
+{
+ "_doc": "Per-day summaries over local days at a fixed UTC offset. A reading stands for the time until the next one (the last: the gap before it; alone: a minute), capped at the spec's daily_max_weight_ms. values: [time, value, receiver (null: the desktop)], oldest first. Days without readings are left out.",
+ "cases": [
+  {
+   "name": "bands and receivers",
+   "offset_ms": 0,
+   "first": "2026-01-01",
+   "last": "2026-01-03",
+   "metric": "co2",
+   "values": [
+    [
+     1767225600000,
+     700.0,
+     null
+    ],
+    [
+     1767225660000,
+     900.0,
+     null
+    ],
+    [
+     1767225720000,
+     1200.0,
+     4
+    ],
+    [
+     1767236400000,
+     2000.0,
+     4
+    ]
+   ],
+   "days": [
+    {
+     "date": "2026-01-01",
+     "start": 1767225600000,
+     "end": 1767312000000,
+     "count": 4,
+     "avg": 1200.0,
+     "min": 700.0,
+     "max": 2000.0,
+     "measured_ms": 1320000,
+     "band_ms": [
+      60000,
+      60000,
+      600000,
+      600000
+     ],
+     "receiver_ms": [
+      [
+       null,
+       120000
+      ],
+      [
+       4,
+       1200000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "across local midnight",
+   "offset_ms": -18000000,
+   "first": "2026-11-24",
+   "last": "2026-11-25",
+   "metric": "pm25",
+   "values": [
+    [
+     1795582500000,
+     5.0,
+     null
+    ],
+    [
+     1795582680000,
+     10.0,
+     2
+    ],
+    [
+     1795582980000,
+     40.0,
+     2
+    ]
+   ],
+   "days": [
+    {
+     "date": "2026-11-24",
+     "start": 1795496400000,
+     "end": 1795582800000,
+     "count": 2,
+     "avg": 7.5,
+     "min": 5.0,
+     "max": 10.0,
+     "measured_ms": 480000,
+     "band_ms": [
+      180000,
+      300000,
+      0,
+      0,
+      0,
+      0
+     ],
+     "receiver_ms": [
+      [
+       null,
+       180000
+      ],
+      [
+       2,
+       300000
+      ]
+     ]
+    },
+    {
+     "date": "2026-11-25",
+     "start": 1795582800000,
+     "end": 1795669200000,
+     "count": 1,
+     "avg": 40.0,
+     "min": 40.0,
+     "max": 40.0,
+     "measured_ms": 300000,
+     "band_ms": [
+      0,
+      0,
+      300000,
+      0,
+      0,
+      0
+     ],
+     "receiver_ms": [
+      [
+       2,
+       300000
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no bands",
+   "offset_ms": 0,
+   "first": "2026-01-01",
+   "last": "2026-01-01",
+   "metric": "temperature",
+   "values": [
+    [
+     1767225600005,
+     21.5,
+     null
+    ]
+   ],
+   "days": [
+    {
+     "date": "2026-01-01",
+     "start": 1767225600000,
+     "end": 1767312000000,
+     "count": 1,
+     "avg": 21.5,
+     "min": 21.5,
+     "max": 21.5,
+     "measured_ms": 60000,
+     "band_ms": [],
+     "receiver_ms": [
+      [
+       null,
+       60000
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

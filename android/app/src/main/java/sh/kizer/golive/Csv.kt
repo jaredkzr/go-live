@@ -6,10 +6,10 @@ import java.time.format.DateTimeFormatter
 
 /** CSV export: one row per reading, in the units the Go measures in. */
 object Csv {
-    const val HEADER =
-        "time,time_ms,device,packet_id,pm25_ugm3,co2_ppm,temperature_c,humidity_pct,pm1_ugm3,pm10_ugm3,battery_pct,rssi_dbm"
+    const val HEADER = Spec.CSV_HEADER
 
-    private val ISO = DateTimeFormatter.ISO_OFFSET_DATE_TIME
+    /** RFC 3339 to the second, with the offset always as ±hh:mm (golive-server writes UTC as +00:00, not Z). */
+    private val ISO = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ssxxx")
 
     fun row(r: Reading, zone: ZoneId = ZoneId.systemDefault()): String {
         fun n(v: Double?) = when {

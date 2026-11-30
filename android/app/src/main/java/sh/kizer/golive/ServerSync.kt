@@ -340,17 +340,6 @@ class ServerSync(context: Context, private val store: ReadingStore) {
         return Result.STOP
     }
 
-    /**
-     * A read from the paired server (its series, daily summaries, phones,
-     * latest reading). Throws when not paired, unreachable, or not 200.
-     */
-    fun get(path: String): String {
-        val p = pairing() ?: throw IOException("Not paired with a server")
-        val (code, body) = request(p, "GET", path, null, timeoutMs = 8_000)
-        if (code != 200) throw IOException("The server answered HTTP $code")
-        return body
-    }
-
     /** One HTTPS request as the paired phone: (status, body). */
     private fun request(p: Sync.Pairing, method: String, path: String, json: String?, timeoutMs: Int = 60_000): Pair<Int, String> {
         val conn = URL(p.url + path).openConnection() as HttpURLConnection

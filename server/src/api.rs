@@ -30,7 +30,7 @@ use crate::db::{Correction, Db, Phone, Reading, Receiver, Store};
 use crate::live::{Event, Live};
 use crate::metric::Metric;
 use crate::trend::{self, DAY, HOUR};
-use crate::{csv, daily, pairing};
+use crate::{csv, daily, pairing, spec};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -49,6 +49,7 @@ pub fn router(state: AppState) -> Router {
         .route("/", get(|| asset("index.html")))
         .route("/app.js", get(|| asset("app.js")))
         .route("/style.css", get(|| asset("style.css")))
+        .route("/spec.css", get(|| asset("spec.css")))
         .route("/uplot.min.js", get(|| asset("uplot.min.js")))
         .route("/uplot.min.css", get(|| asset("uplot.min.css")))
         .route("/api/meta", get(meta))
@@ -191,6 +192,7 @@ async fn asset(name: &str) -> Response {
         "index.html" => (include_bytes!("../web/index.html"), "text/html; charset=utf-8"),
         "app.js" => (include_bytes!("../web/app.js"), "text/javascript; charset=utf-8"),
         "style.css" => (include_bytes!("../web/style.css"), "text/css; charset=utf-8"),
+        "spec.css" => (spec::CSS.as_bytes(), "text/css; charset=utf-8"),
         "uplot.min.js" => (include_bytes!("../web/uplot.min.js"), "text/javascript; charset=utf-8"),
         "uplot.min.css" => (include_bytes!("../web/uplot.min.css"), "text/css; charset=utf-8"),
         _ => return StatusCode::NOT_FOUND.into_response(),
@@ -275,13 +277,22 @@ async fn meta() -> Json<Value> {
                     "up_to": if b.up_to == f64::MAX { Value::Null } else { json!(b.up_to) },
                     "level": b.level.key(),
                     "label": b.label,
-                    "color": format!("#{:02x}{:02x}{:02x}", b.level.rgb()[0], b.level.rgb()[1], b.level.rgb()[2]),
+                    "range": b.range,
+                    "aqi": b.aqi,
+                    "color": b.level.hex(),
                 })).collect::<Vec<_>>(),
             })
         })
         .collect();
-    let ranges: Vec<Value> = trend::RANGES.iter().map(|(n, s)| json!({ "key": n, "span": s })).collect();
-    Json(json!({ "metrics": metrics, "ranges": ranges }))
+    let ranges: Vec<Value> =
+        trend::RANGES.iter().map(|(key, label, span)| json!({ "key": key, "label": label, "span": span })).collect();
+    Json(json!({
+        "metrics": metrics,
+        "ranges": ranges,
+        "aqi_pm25": spec::AQI_PM25,
+        "gap": { "buckets": spec::GAP_BUCKETS, "min_ms": spec::GAP_MIN_MS },
+        "receiver_slots": spec::RECEIVER_SLOTS,
+    }))
 }
 
 async fn status(State(s): State<AppState>) -> ApiResult<Json<Value>> {
@@ -845,6 +856,34 @@ mod tests {
         let url = v["url"].as_str().unwrap();
         let token = url.split("token=").nth(1).unwrap().to_string();
         (v["phone"]["id"].as_i64().unwrap(), token)
+    }
+
+    /// Shared with Go Live's VectorsTest: what a phone sends, and what the server answers.
+    #[tokio::test]
+    async fn shared_push_vectors() {
+        let v = crate::vectors::load("api/push.json");
+        let (app, _t) = app();
+        let (_, token) = pair(&app, "Pixel").await;
+        let (status, got) = call_json(&app, post("/api/readings", Some(&token), v["request"].to_string())).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(got, v["response"]);
+    }
+
+    /// Shared with Go Live's VectorsTest: a page of changes, as the phone pulls it.
+    #[tokio::test]
+    async fn shared_changes_vectors() {
+        let v = crate::vectors::load("api/changes.json");
+        let (app, t) = app();
+        for p in v["phones"].as_array().unwrap() {
+            t.db.write().add_phone(p["name"].as_str().unwrap(), "hash", p["paired_at"].as_i64().unwrap()).unwrap();
+        }
+        for row in v["rows"].as_array().unwrap() {
+            let r = Reading { phone_id: row["receiver"].as_i64(), ..crate::vectors::reading(&row["reading"]) };
+            t.db.write().insert(&r).unwrap();
+        }
+        let (status, got) = call_json(&app, get("/api/changes?after=0&limit=2")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(got, v["response"], "got {got}");
     }
 
     #[tokio::test]

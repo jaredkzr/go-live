@@ -26,6 +26,6 @@ class ReadingFilter(private val repeatGapMs: Long = REPEAT_GAP_MS) {
 
     companion object {
         /** The same packet id after this long is a new measurement (the id wraps at 256). */
-        const val REPEAT_GAP_MS = 30 * 60 * 1000L
+        const val REPEAT_GAP_MS = Spec.REPEAT_GAP_MS
     }
 }

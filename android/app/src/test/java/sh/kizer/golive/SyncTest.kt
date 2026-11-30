@@ -8,25 +8,6 @@ class SyncTest {
     private val token = "glp_" + "0123456789abcdef".repeat(3)
 
     @Test
-    fun parsesThePairingLink() {
-        // As golive-server's pairing::pair_url makes it.
-        val link = "golive://pair?v=1&url=https%3A%2F%2Fhost.ts.net&id=3&name=Jo%27s%20Pixel%208&token=$token"
-        assertEquals(Sync.Pairing("https://host.ts.net", 3, "Jo's Pixel 8", token), Sync.parsePairLink(link))
-    }
-
-    @Test
-    fun refusesOtherLinks() {
-        val ok = "golive://pair?v=1&url=https%3A%2F%2Fhost.ts.net&id=3&name=P&token=$token"
-        assertNull(Sync.parsePairLink(ok.replace("v=1", "v=2")))
-        assertNull(Sync.parsePairLink(ok.replace("https%3A", "http%3A")))
-        assertNull(Sync.parsePairLink(ok.replace("golive://", "https://")))
-        assertNull(Sync.parsePairLink(ok.replace(token, "secret")))
-        assertNull(Sync.parsePairLink(ok.replace("id=3", "id=x")))
-        assertNull(Sync.parsePairLink(ok.replace("name=P", "name=")))
-        assertNull(Sync.parsePairLink("not a link"))
-    }
-
-    @Test
     fun encodesBatchesAsTheServerReadsThem() {
         val r = Reading(
             time = 1_791_763_200_000, device = "10:BD:A3:E5:10:1A", packetId = 7,

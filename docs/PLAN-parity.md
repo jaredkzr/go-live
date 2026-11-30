@@ -14,9 +14,10 @@ data and trends.
   - server schema v3 (`seq`, device correction), `/api/changes`, gzip;
   - phone store v4 (`receiver`, dedup with the desktop winning), pull in
     `ServerSync`, local-first charts.
+- **Shared code, 2026-11-30:** `shared/spec.json` and `shared/vectors/`
+  (see `common-code.md`). The app's charts now read only its store.
 - **Still open from this plan:**
-  - the shared vectors file;
-  - the health ranges card on the web;
+  - the health ranges card on the web (its data is now in `/api/meta`);
   - a Go picker in the phone's history;
   - sparkline span.
 

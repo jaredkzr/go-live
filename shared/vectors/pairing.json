@@ -1,0 +1,57 @@
+{
+ "_doc": "The pairing link the server makes (pairing::pair_url) and Go Live reads (Sync.parsePairLink). `refused`: links the app must not accept.",
+ "links": [
+  {
+   "server": "https://host.ts.net",
+   "id": 3,
+   "name": "Jo's Pixel 8",
+   "token": "glp_0123456789abcdef0123456789abcdef0123456789abcdef",
+   "url": "https://host.ts.net",
+   "link": "golive://pair?v=1&url=https%3A%2F%2Fhost.ts.net&id=3&name=Jo%27s%20Pixel%208&token=glp_0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  {
+   "server": "https://host.ts.net/golive/",
+   "id": 12,
+   "name": "Tablet & co",
+   "token": "glp_0123456789abcdef0123456789abcdef0123456789abcdef",
+   "url": "https://host.ts.net/golive",
+   "link": "golive://pair?v=1&url=https%3A%2F%2Fhost.ts.net%2Fgolive&id=12&name=Tablet%20%26%20co&token=glp_0123456789abcdef0123456789abcdef0123456789abcdef"
+  }
+ ],
+ "refused": [
+  "golive://pair?v=2&url=https%3A%2F%2Fhost.ts.net&id=3&name=P&token=glp_0123456789abcdef0123456789abcdef0123456789abcdef",
+  "golive://pair?v=1&url=http%3A%2F%2Fhost.ts.net&id=3&name=P&token=glp_0123456789abcdef0123456789abcdef0123456789abcdef",
+  "https://pair?v=1&url=https%3A%2F%2Fhost.ts.net&id=3&name=P&token=glp_0123456789abcdef0123456789abcdef0123456789abcdef",
+  "golive://pair?v=1&url=https%3A%2F%2Fhost.ts.net&id=3&name=P&token=secret",
+  "golive://pair?v=1&url=https%3A%2F%2Fhost.ts.net&id=x&name=P&token=glp_0123456789abcdef0123456789abcdef0123456789abcdef",
+  "golive://pair?v=1&url=https%3A%2F%2Fhost.ts.net&id=3&name=&token=glp_0123456789abcdef0123456789abcdef0123456789abcdef",
+  "golive://pair?v=1&url=https%3A%2F%2Fhost.ts.net&id=3&name=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&token=glp_0123456789abcdef0123456789abcdef0123456789abcdef",
+  "not a link"
+ ],
+ "names": [
+  [
+   "  Pixel 8  ",
+   "Pixel 8"
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   "   ",
+   null
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   null
+  ],
+  [
+   "a\u0007b",
+   null
+  ]
+ ]
+}

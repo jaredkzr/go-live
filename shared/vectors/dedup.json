@@ -1,0 +1,250 @@
+{
+ "_doc": "One row per measurement: the same Go and packet id within the spec's duplicate_window_ms (inclusive). The desktop's copy takes over a phone's (its time and receiver); anything else is a duplicate. receiver: \"desktop\" or a phone's server id. `stored`: the rows afterwards, oldest first.",
+ "cases": [
+  {
+   "name": "a new measurement",
+   "existing": [],
+   "incoming": {
+    "time": 1791763200000,
+    "packet_id": 7,
+    "receiver": 1,
+    "device": "10:BD:A3:E5:10:1A"
+   },
+   "outcome": "new",
+   "stored": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": 1,
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ]
+  },
+  {
+   "name": "a phone after the desktop",
+   "existing": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ],
+   "incoming": {
+    "time": 1791763230000,
+    "packet_id": 7,
+    "receiver": 1,
+    "device": "10:BD:A3:E5:10:1A"
+   },
+   "outcome": "duplicate",
+   "stored": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ]
+  },
+  {
+   "name": "the desktop claims a phone's copy",
+   "existing": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": 1,
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ],
+   "incoming": {
+    "time": 1791763265000,
+    "packet_id": 7,
+    "receiver": "desktop",
+    "device": "10:BD:A3:E5:10:1A"
+   },
+   "outcome": "claimed",
+   "stored": [
+    {
+     "time": 1791763265000,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ]
+  },
+  {
+   "name": "a second phone",
+   "existing": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": 1,
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ],
+   "incoming": {
+    "time": 1791763210000,
+    "packet_id": 7,
+    "receiver": 2,
+    "device": "10:BD:A3:E5:10:1A"
+   },
+   "outcome": "duplicate",
+   "stored": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": 1,
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ]
+  },
+  {
+   "name": "the desktop twice",
+   "existing": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ],
+   "incoming": {
+    "time": 1791763201000,
+    "packet_id": 7,
+    "receiver": "desktop",
+    "device": "10:BD:A3:E5:10:1A"
+   },
+   "outcome": "duplicate",
+   "stored": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ]
+  },
+  {
+   "name": "the window's edge counts",
+   "existing": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": 1,
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ],
+   "incoming": {
+    "time": 1791763320000,
+    "packet_id": 7,
+    "receiver": "desktop",
+    "device": "10:BD:A3:E5:10:1A"
+   },
+   "outcome": "claimed",
+   "stored": [
+    {
+     "time": 1791763320000,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ]
+  },
+  {
+   "name": "past the window",
+   "existing": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": 1,
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ],
+   "incoming": {
+    "time": 1791763320001,
+    "packet_id": 7,
+    "receiver": "desktop",
+    "device": "10:BD:A3:E5:10:1A"
+   },
+   "outcome": "new",
+   "stored": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": 1,
+     "device": "10:BD:A3:E5:10:1A"
+    },
+    {
+     "time": 1791763320001,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ]
+  },
+  {
+   "name": "another packet id",
+   "existing": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ],
+   "incoming": {
+    "time": 1791763230000,
+    "packet_id": 8,
+    "receiver": 1,
+    "device": "10:BD:A3:E5:10:1A"
+   },
+   "outcome": "new",
+   "stored": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    },
+    {
+     "time": 1791763230000,
+     "packet_id": 8,
+     "receiver": 1,
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ]
+  },
+  {
+   "name": "another Go",
+   "existing": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    }
+   ],
+   "incoming": {
+    "time": 1791763200000,
+    "packet_id": 7,
+    "receiver": 1,
+    "device": "AA:BB:CC:DD:EE:FF"
+   },
+   "outcome": "new",
+   "stored": [
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": "desktop",
+     "device": "10:BD:A3:E5:10:1A"
+    },
+    {
+     "time": 1791763200000,
+     "packet_id": 7,
+     "receiver": 1,
+     "device": "AA:BB:CC:DD:EE:FF"
+    }
+   ]
+  }
+ ]
+}

@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.kizer.golive.Bucket
+import sh.kizer.golive.Buckets
+import sh.kizer.golive.Reading
 import sh.kizer.golive.Cbor
 import sh.kizer.golive.GoConfig
 import sh.kizer.golive.LinearCorrection
@@ -39,11 +41,10 @@ import sh.kizer.golive.repository
 import kotlin.math.abs
 
 /**
- * A trend chart's data: bucket averages over a window, drawn as they are
- * (neither the app nor the dashboard smooths them), and the window's
- * aggregates. From the
- * server, [receivers] says who heard each bucket (index for index); from this
- * phone's own store it is null, and [note] says why the server wasn't used.
+ * A trend chart's data, from this phone's store: bucket averages over a
+ * window, drawn as they are (neither the app nor the dashboard smooths them),
+ * and the window's aggregates. When paired, [receivers] says who heard each
+ * bucket (index for index); [note] says when the store is still filling.
  */
 data class Trend(
     val metric: Metric,
@@ -62,15 +63,16 @@ data class Month(
     val metric: Metric,
     val month: YearMonth,
     val receiver: String,
-    val days: List<ServerData.Day>,
-    val fromServer: Boolean,
+    val days: List<Daily.Day>,
     val note: String? = null,
 )
+
+/** A reading and who heard it: a phone's server id, or null for the desktop. */
+data class Heard(val reading: Reading, val phoneId: Long?)
 
 /** Every receiver; else "desktop", "phones" or a phone's id. */
 const val ALL = "all"
 
-private const val SERVER_REFRESH_MS = 60_000L
 private const val FIVE_MINUTES = 5 * 60_000L
 
 /** A tile's last 24 hours, smoothed like the trend charts. */
@@ -104,7 +106,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Whole spans back from now (0: the last 24 h, 1: the 24 h before…). */
     val trendBack = MutableStateFlow(0)
 
-    /** Whose readings history shows, when it comes from the server. */
+    /** Whose readings history shows. */
     val receiver = MutableStateFlow(ALL)
 
     /** The server's paired phones, for names and colours, as of the last pull. */
@@ -114,41 +116,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** This phone's id at the server, if paired. */
     private fun me(): Long? = repo.sync.state.value.pairing?.id
 
-    /** Before the first pull has filled the store, history comes from the server directly. */
-    private fun fromServer(): Boolean = repo.sync.state.value.let { it.pairing != null && !it.pulled }
+    /** Paired, and how far the first pull of the server's history has got: charts follow it as it fills the store. */
+    private val syncing = repo.sync.state.map { Triple(it.pairing != null, it.pulled, it.progress) }.distinctUntilChanged()
 
-    /** Ticks while a history view is open, so server data (the desktop's readings) stays fresh. */
-    private val serverTick = flow {
-        while (true) {
-            emit(System.currentTimeMillis())
-            delay(SERVER_REFRESH_MS)
-        }
+    /** While the first pull is still filling the store: what the charts are missing. */
+    private fun pullNote(): String? = repo.sync.state.value.let { s ->
+        if (s.pairing == null || s.pulled) return null
+        val progress = s.progress?.takeIf { s.phase == "Receiving" }
+            ?.let { (done, total) -> ": %,d of %,d readings".format(done, total) } ?: "…"
+        "Downloading history from golive-server$progress Until it finishes, this shows what's here so far."
     }
-
-    private val paired = repo.sync.state.map { it.pairing != null }.distinctUntilChanged()
-
-    private fun receiverQuery(key: String) = if (key == ALL) "" else "&receiver=$key"
 
     /**
      * A window's buckets from this phone's store, which holds every receiver's
-     * readings once synced; from the server before the first pull finishes.
-     * Lines are not smoothed, here or on the dashboard.
+     * readings once synced. Lines are not smoothed, here or on the dashboard.
      */
     private fun loadTrend(metric: Metric, range: TrendRange, w: Window, back: Int, receiver: String): Trend {
-        var note: String? = null
-        if (fromServer()) {
-            try {
-                val s = ServerData.series(
-                    repo.sync.get("/api/series?metric=${metric.column}&from=${w.from}&to=${w.to}&bucket=${w.bucketMs}${receiverQuery(receiver)}"),
-                )
-                return Trend(metric, range, w, s.buckets, ServerData.summary(w, s.buckets), back, receiver, s.receivers)
-            } catch (_: Exception) {
-                note = "Showing this phone's readings until the first sync with golive-server finishes."
-            }
-        }
         val (buckets, receivers) = store.series(metric, w, receiver, me())
         val paired = repo.sync.state.value.pairing != null
-        return Trend(metric, range, w, buckets, ServerData.summary(w, buckets), back, receiver, receivers.takeIf { paired }, note)
+        return Trend(metric, range, w, buckets, Buckets.summary(w, buckets), back, receiver, receivers.takeIf { paired }, pullNote())
     }
 
     private data class TrendQuery(val metric: Metric, val range: TrendRange, val back: Int, val receiver: String)
@@ -156,9 +142,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val trend: StateFlow<Trend?> = combine(
         combine(trendMetric, trendRange, trendBack, receiver) { m, r, b, rx -> TrendQuery(m, r, b, rx) },
         repo.dataVersion,
-        serverTick,
-        paired,
-    ) { q, _, _, _ -> q }
+        syncing,
+    ) { q, _, _ -> q }
         .mapLatest { q ->
             val now = System.currentTimeMillis()
             val w = q.range.window(now - q.back * q.range.spanMs)
@@ -174,27 +159,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val monthData: StateFlow<Month?> = combine(
         combine(trendMetric, month, receiver) { m, mo, rx -> Triple(m, mo, rx) },
         repo.dataVersion,
-        serverTick,
-        paired,
-    ) { q, _, _, _ -> q }
+        syncing,
+    ) { q, _, _ -> q }
         .mapLatest { (metric, mo, rx) ->
-            val first = mo.atDay(1)
-            val last = mo.atEndOfMonth()
-            var note: String? = null
-            if (fromServer()) {
-                try {
-                    val days = ServerData.daily(repo.sync.get("/api/daily?metric=${metric.column}&from=$first&to=$last${receiverQuery(rx)}"))
-                    return@mapLatest Month(metric, mo, rx, days, fromServer = true)
-                } catch (_: Exception) {
-                    note = "Showing this phone's readings until the first sync with golive-server finishes."
-                }
-            }
             val zone = ZoneId.systemDefault()
-            val bounds = Daily.days(zone, first, last)
+            val bounds = Daily.days(zone, mo.atDay(1), mo.atEndOfMonth())
             val values = store.values(metric, bounds.first().second, bounds.last().third, rx, me())
             val paired = repo.sync.state.value.pairing != null
             val days = Daily.summarize(metric, values, bounds).map { if (paired) it else it.copy(receiverMs = emptyList()) }
-            Month(metric, mo, rx, days, fromServer = false, note = note)
+            Month(metric, mo, rx, days, note = pullNote())
         }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -203,7 +176,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val dayTrend: StateFlow<Trend?> = combine(
         combine(trendMetric, selectedDay, receiver) { m, d, rx -> Triple(m, d, rx) },
         repo.dataVersion,
-        paired,
+        syncing,
     ) { q, _, _ -> q }
         .mapLatest { (metric, day, rx) ->
             day ?: return@mapLatest null
@@ -216,10 +189,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** The newest reading any receiver heard (pulled from the server), for the home screen while this phone can't hear the Go. */
-    val remoteLatest: StateFlow<ServerData.Latest?> = combine(paired, repo.dataVersion) { p, _ -> p }
-        .mapLatest { p ->
-            if (!p) return@mapLatest null
-            store.latestAny(me())?.let { (r, rx) -> ServerData.Latest(r, rx, null) }
+    val remoteLatest: StateFlow<Heard?> = combine(syncing, repo.dataVersion) { s, _ -> s.first }
+        .mapLatest { paired ->
+            if (!paired) return@mapLatest null
+            store.latestAny(me())?.let { (r, rx) -> Heard(r, rx) }
         }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

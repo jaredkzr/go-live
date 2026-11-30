@@ -249,7 +249,11 @@ class ReadingStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VER
         const val DESKTOP = 0L
 
         /** Readings this close with the same Go and packet id are one measurement (as golive-server). */
-        const val DUPLICATE_WINDOW_MS = 2 * 60_000L
+        const val DUPLICATE_WINDOW_MS = Spec.DUPLICATE_WINDOW_MS
+
+        /** The match [store]'s query makes: the same Go and packet id, within [DUPLICATE_WINDOW_MS] either way. */
+        fun sameMeasurement(a: Reading, b: Reading): Boolean =
+            a.device == b.device && a.packetId == b.packetId && kotlin.math.abs(a.time - b.time) <= DUPLICATE_WINDOW_MS
 
         /** This phone when it has no server id yet. */
         const val THIS_PHONE = -1L

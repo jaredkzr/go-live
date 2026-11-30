@@ -15,7 +15,8 @@ object Sync {
     /** Who this phone is at the server, from the pairing link. */
     data class Pairing(val url: String, val id: Long, val name: String, val token: String)
 
-    private val TOKEN = Regex("^glp_[0-9a-f]{48}$")
+    private val TOKEN = Regex("^${Regex.escape(Spec.TOKEN_PREFIX)}[0-9a-f]{${Spec.TOKEN_HEX_DIGITS}}$")
+    private val LINK = URI(Spec.PAIR_LINK)
 
     /**
      * Parses `golive://pair?v=1&url=…&id=…&name=…&token=…`. Null for anything
@@ -27,13 +28,13 @@ object Sync {
         } catch (_: Exception) {
             return null
         }
-        if (uri.scheme != "golive" || uri.host != "pair") return null
+        if (uri.scheme != LINK.scheme || uri.host != LINK.host) return null
         val query = uri.rawQuery ?: return null
         val params = query.split('&').mapNotNull { part ->
             val i = part.indexOf('=')
             if (i <= 0) null else part.substring(0, i) to URLDecoder.decode(part.substring(i + 1), "UTF-8")
         }.toMap()
-        if (params["v"] != "1") return null
+        if (params["v"] != Spec.PAIR_VERSION.toString()) return null
         val url = params["url"]?.trimEnd('/') ?: return null
         val server = try {
             URI(url)
@@ -42,7 +43,7 @@ object Sync {
         }
         if (server.scheme != "https" || server.host.isNullOrEmpty()) return null
         val id = params["id"]?.toLongOrNull() ?: return null
-        val name = params["name"]?.trim()?.takeIf { it.isNotEmpty() && it.length <= 40 } ?: return null
+        val name = params["name"]?.trim()?.takeIf { it.isNotEmpty() && it.length <= Spec.NAME_MAX } ?: return null
         val token = params["token"]?.takeIf { TOKEN.matches(it) } ?: return null
         return Pairing(url, id, name, token)
     }

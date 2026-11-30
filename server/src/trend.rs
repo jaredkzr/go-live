@@ -1,5 +1,5 @@
 //! Chart windows and bucket sizes, as in Go Live's `TrendRange.kt` and
-//! `Smoothing.kt` (`Resampling`).
+//! `Resampling.kt`; the sizes come from `shared/spec.json`.
 
 use chrono::{Local, Offset, TimeZone};
 use serde::Serialize;
@@ -8,41 +8,23 @@ pub const MINUTE: i64 = 60_000;
 pub const HOUR: i64 = 60 * MINUTE;
 pub const DAY: i64 = 24 * HOUR;
 
-/// About how many points a chart has; sets the bucket size.
-const TARGET_POINTS: i64 = 300;
+use crate::spec;
 
-/// Bucket sizes that divide a day, so buckets line up with local hours and midnight.
-const NICE: [i64; 12] = [
-    MINUTE,
-    2 * MINUTE,
-    5 * MINUTE,
-    10 * MINUTE,
-    15 * MINUTE,
-    30 * MINUTE,
-    HOUR,
-    2 * HOUR,
-    3 * HOUR,
-    6 * HOUR,
-    12 * HOUR,
-    DAY,
-];
-
-/// The chart spans offered, as (name, span).
-pub const RANGES: [(&str, i64); 6] =
-    [("1h", HOUR), ("4h", 4 * HOUR), ("24h", DAY), ("7d", 7 * DAY), ("30d", 30 * DAY), ("1y", 365 * DAY)];
+/// The chart spans offered, as (key, label, span).
+pub const RANGES: [(&str, &str, i64); 6] = spec::RANGES;
 
 pub fn range_span(name: &str) -> Option<i64> {
-    RANGES.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)
+    RANGES.iter().find(|(n, ..)| *n == name).map(|(.., s)| *s)
 }
 
 /// The smallest nice bucket giving at most 300 points over `span`; one day at most.
 pub fn bucket_for(span: i64) -> i64 {
-    NICE.into_iter().find(|b| b * TARGET_POINTS >= span).unwrap_or(DAY)
+    spec::NICE_BUCKETS_MS.into_iter().find(|b| b * spec::TARGET_POINTS >= span).unwrap_or(DAY)
 }
 
 /// The nice bucket closest to `ms` from above, for a requested size.
 pub fn nice_bucket(ms: i64) -> i64 {
-    NICE.into_iter().find(|b| *b >= ms).unwrap_or(DAY)
+    spec::NICE_BUCKETS_MS.into_iter().find(|b| *b >= ms).unwrap_or(DAY)
 }
 
 /// [from, to) in epoch ms, split into buckets of `bucket` shifted by `offset`
@@ -72,6 +54,14 @@ pub fn bucket_start(time: i64, bucket: i64, offset: i64) -> i64 {
     (time + offset).div_euclid(bucket) * bucket - offset
 }
 
+/// The longest step between bucket starts drawn as one line: a missed bucket
+/// or two is not an outage, ten minutes without a reading is. The dashboard
+/// draws (app.js, from /api/meta's `gap`); this is its rule, for the shared cases.
+#[cfg(test)]
+pub fn gap_ms(bucket: i64) -> i64 {
+    (spec::GAP_BUCKETS * bucket).max(spec::GAP_MIN_MS)
+}
+
 /// The local UTC offset at `time`, in ms.
 pub fn local_offset(time: i64) -> i64 {
     offset_in(&Local, time)
@@ -98,16 +88,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bucket_sizes_match_go_live() {
-        assert_eq!(bucket_for(HOUR), MINUTE);
-        assert_eq!(bucket_for(4 * HOUR), MINUTE);
-        assert_eq!(bucket_for(DAY), 5 * MINUTE);
-        assert_eq!(bucket_for(7 * DAY), HOUR);
-        assert_eq!(bucket_for(30 * DAY), 3 * HOUR);
-        assert_eq!(bucket_for(365 * DAY), DAY);
-    }
-
-    #[test]
     fn daily_buckets_start_at_local_midnight() {
         let offset = -5 * HOUR; // UTC-5
         let now = 1_795_636_800_000 + 20 * HOUR + 17 * MINUTE;
@@ -115,12 +95,5 @@ mod tests {
         assert_eq!((w.to + offset).rem_euclid(DAY), 0);
         assert_eq!(w.to - w.from, 7 * DAY);
         assert!(w.to > now && w.to - now <= DAY);
-    }
-
-    #[test]
-    fn bucket_start_handles_negative_offsets_and_times() {
-        assert_eq!(bucket_start(-1, MINUTE, 0), -MINUTE);
-        assert_eq!(bucket_start(HOUR + 5, HOUR, -HOUR), HOUR);
-        assert_eq!(bucket_start(HOUR - 5, HOUR, 30 * MINUTE), 30 * MINUTE);
     }
 }

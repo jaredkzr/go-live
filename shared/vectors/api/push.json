@@ -1,0 +1,43 @@
+{
+ "_doc": "POST /api/readings from a paired phone (Sync.encode's output), and the server's answer. The second reading repeats the first measurement; the last has a broken clock.",
+ "request": [
+  {
+   "time": 1791763200000,
+   "device": "10:BD:A3:E5:10:1A",
+   "packet_id": 7,
+   "pm25": 13.0,
+   "co2": 615.0,
+   "temperature": 23.46,
+   "battery": 87.0,
+   "rssi": -61
+  },
+  {
+   "time": 1791763230000,
+   "device": "10:BD:A3:E5:10:1A",
+   "packet_id": 7,
+   "co2": 615.0
+  },
+  {
+   "time": 1791763260000,
+   "device": "10:BD:A3:E5:10:1A",
+   "packet_id": 8,
+   "co2": 620.0,
+   "humidity": 45.5
+  },
+  {
+   "time": 1,
+   "device": "x",
+   "packet_id": 0
+  }
+ ],
+ "response": {
+  "accepted": 2,
+  "duplicates": 1,
+  "rejected": [
+   {
+    "index": 3,
+    "error": "time 1 is out of range"
+   }
+  ]
+ }
+}

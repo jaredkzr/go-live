@@ -9,7 +9,7 @@ use crate::trend::MINUTE;
 
 /// A reading stands for the time until the next one, up to this long; a longer
 /// gap is the Go being out of range or off, not a measurement.
-const MAX_WEIGHT: i64 = 10 * MINUTE;
+const MAX_WEIGHT: i64 = crate::spec::DAILY_MAX_WEIGHT_MS;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Day {
@@ -136,39 +136,5 @@ mod tests {
         assert_eq!(d[0].1, chrono::Utc.with_ymd_and_hms(2026, 11, 24, 5, 0, 0).unwrap().timestamp_millis());
         assert_eq!(d[0].2, d[1].1);
         assert_eq!(d[1].2 - d[1].1, 24 * 3_600_000);
-    }
-
-    #[test]
-    fn summarizes_time_in_each_band() {
-        let tz = FixedOffset::east_opt(0).unwrap();
-        let ds = days(&tz, date("2026-01-01"), date("2026-01-03"));
-        let start = ds[0].1;
-        // Three readings a minute apart, then a long gap, all on day one; none on day two.
-        // The last two came from phone 4.
-        let values = [
-            (start, 700.0, None),
-            (start + MINUTE, 900.0, None),
-            (start + 2 * MINUTE, 1200.0, Some(4)),
-            (start + 3 * 3_600_000, 2000.0, Some(4)),
-        ];
-        let out = summarize(Metric::Co2, &values, &ds);
-        assert_eq!(out.len(), 1);
-        let d = &out[0];
-        assert_eq!(d.date, "2026-01-01");
-        assert_eq!(d.count, 4);
-        assert_eq!((d.min, d.max, d.avg), (700.0, 2000.0, 1200.0));
-        // Good 1 min, Moderate 1 min, Poor capped at 10 min, High as long as the gap before (capped).
-        assert_eq!(d.band_ms, vec![MINUTE, MINUTE, MAX_WEIGHT, MAX_WEIGHT]);
-        assert_eq!(d.measured_ms, 2 * MINUTE + 2 * MAX_WEIGHT);
-        assert_eq!(d.receiver_ms, vec![(None, 2 * MINUTE), (Some(4), 2 * MAX_WEIGHT)]);
-    }
-
-    #[test]
-    fn metrics_without_bands_still_summarize() {
-        let tz = FixedOffset::east_opt(0).unwrap();
-        let ds = days(&tz, date("2026-01-01"), date("2026-01-01"));
-        let out = summarize(Metric::Temperature, &[(ds[0].1 + 5, 21.5, None)], &ds);
-        assert_eq!(out[0].band_ms, Vec::<i64>::new());
-        assert_eq!(out[0].measured_ms, MINUTE);
     }
 }

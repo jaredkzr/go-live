@@ -25,7 +25,7 @@ const VERSION: i64 = 3;
 
 /// Rows from different receivers are the same measurement when they share a
 /// device and packet id this close together (the id wraps every ~4 h).
-pub const DUPLICATE_WINDOW_MS: i64 = 2 * 60 * 1000;
+pub const DUPLICATE_WINDOW_MS: i64 = crate::spec::DUPLICATE_WINDOW_MS;
 
 /// One measurement, in °C and µg/m³.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

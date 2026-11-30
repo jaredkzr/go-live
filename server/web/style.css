@@ -12,10 +12,8 @@
   --accent-wash: rgba(37, 125, 224, 0.14);
   --empty: #efefef;
   --warn-ink: #8a5a00;
-  --seq-1: #cce3fd; --seq-2: #9dc8f7; --seq-3: #6aabf1; --seq-4: #338ced; --seq-5: #2370cd; --seq-6: #1757ac; --seq-7: #0e3d7e;
-  /* Receivers, in fixed categorical order: the desktop, then phones in pairing order. */
-  --rx-1: #257de0; --rx-2: #f47230; --rx-3: #00b894; --rx-4: #f2a600; --rx-5: #ee7fac; --rx-6: #008a17; --rx-7: #6a4ce2; --rx-8: #ec4647;
-  --rx-mixed: #9c9c9c;
+  /* --seq-*, --rx-* (receivers: the desktop, then phones in pairing order),
+     --rx-mixed and --level-* come from shared/spec.json, as /spec.css. */
   --radius: 10px;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 15px;
@@ -37,9 +35,6 @@
     --accent-wash: rgba(51, 140, 237, 0.20);
     --empty: #262626;
     --warn-ink: #fbb315;
-    --seq-1: #0e3d7e; --seq-2: #0f4a96; --seq-3: #1b64be; --seq-4: #257de0; --seq-5: #519ced; --seq-6: #84b9f3; --seq-7: #b6d5f8;
-    --rx-1: #338ced; --rx-2: #e76624; --rx-3: #00a888; --rx-4: #d28e05; --rx-5: #e24d8b; --rx-6: #0aac23; --rx-7: #9887ef; --rx-8: #eb6263;
-    --rx-mixed: #6b6b6b;
   }
 }
 

@@ -5,7 +5,6 @@
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const STALE_MS = 10 * MINUTE;      // no reading for this long: say so
-const GAP_MS = 10 * MINUTE;        // a longer step between points is an outage, not a line
 const VIEWS = ["live", "trends", "daily", "data"];
 
 const state = {
@@ -113,17 +112,19 @@ function isoDate(d) {
 
 // ---- units, bands --------------------------------------------------------
 
-// US AQI from PM2.5 as the Go computes it (mirrors aqi_from_pm25 in metric.rs).
-const AQI_SEGMENTS = [
-  [9.0, 0, 50, 0, 0], [35.4, 51, 100, 9.1, 9.0], [55.4, 101, 150, 35.5, 35.5],
-  [125.4, 151, 200, 55.5, 55.5], [225.4, 201, 300, 125.5, 125.5], [325.4, 301, 500, 225.5, 225.5],
-];
+// US AQI from PM2.5 as the Go computes it, from shared/spec.json's segments
+// (/api/meta's aqi_pm25, as metric.rs and Go Live use them).
 function aqiFromPm25(pm) {
   if (!(pm >= 0)) return 0;
-  for (const [hi, aLo, aHi, lo, from] of AQI_SEGMENTS) {
+  for (const [hi, aLo, aHi, lo, from] of state.meta.aqi_pm25) {
     if (pm <= hi) return Math.trunc((aHi - aLo) / (hi - lo) * (pm - from) + aLo);
   }
   return 500;
+}
+
+/** The longest step between bucket starts drawn as one line (shared/spec.json, as Go Live draws it). */
+function gapMs(bucket) {
+  return Math.max(state.meta.gap.buckets * bucket, state.meta.gap.min_ms);
 }
 
 function currentDevice() {
@@ -153,8 +154,11 @@ function unitOf(metric, u = units()) {
 
 function fmt(metric, v, u = units()) {
   if (v == null || Number.isNaN(v)) return "—";
-  const d = display(metric, v, u);
-  return d.toLocaleString(undefined, { maximumFractionDigits: state.metrics[metric].decimals, minimumFractionDigits: state.metrics[metric].decimals });
+  // Halves round away from zero, as on the server and the phone (Intl alone
+  // would round 23.45, stored as 23.4499…, down).
+  const dec = state.metrics[metric].decimals, p = 10 ** dec, d = display(metric, v, u);
+  const rounded = (Math.sign(d) * Math.round(Math.abs(d) * p) / p) || 0;
+  return rounded.toLocaleString(undefined, { maximumFractionDigits: dec, minimumFractionDigits: dec });
 }
 
 function withUnit(metric, v, u = units()) {
@@ -185,7 +189,6 @@ function inkOn(hex) {
 // Who heard a reading: this machine's scanner (phone id null) or a paired phone.
 // Colours follow the receiver, never its rank: the desktop takes slot 1 and
 // phones the next slots in pairing order, so a filter never repaints them.
-const RX_SLOTS = 8;
 
 function phoneById(id) {
   return state.phones.find(p => p.id === id) || null;
@@ -200,7 +203,7 @@ function receiverColor(id) {
   if (id == null) return css("--rx-1");
   const i = state.phones.findIndex(p => p.id === id);
   // More phones than slots share the last one rather than cycling back.
-  return css(`--rx-${Math.min(RX_SLOTS, (i < 0 ? state.phones.length : i) + 2)}`);
+  return css(`--rx-${Math.min(state.meta.receiver_slots, (i < 0 ? state.phones.length : i) + 2)}`);
 }
 
 /** The colour of a bucket heard by `rx` ([[id, count], …]): its receiver's, or Mixed. */
@@ -339,7 +342,7 @@ function sparkline(container, points, metric) {
   const s = svg("svg", { width: w, height: h, role: "img", "aria-label": `Last hour: ${fmt(metric, Math.min(...points.map(p => p[1])))} to ${fmt(metric, Math.max(...points.map(p => p[1])))} ${unitOf(metric)}` });
   let d = "";
   points.forEach((p, i) => {
-    const gap = i === 0 || p[0] - points[i - 1][0] > GAP_MS;
+    const gap = i === 0 || p[0] - points[i - 1][0] > state.meta.gap.min_ms;
     d += `${gap ? "M" : "L"}${x(p[0]).toFixed(1)},${y(vals[i]).toFixed(1)}`;
   });
   s.append(svg("path", { d, fill: "none", stroke: css("--ink-2"), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", opacity: 0.7 }));
@@ -430,7 +433,7 @@ function trendChart(host, metric, points, win, height) {
   const u0 = units(), bucket = win.bucket;
   const xs = [], avg = [], mins = [], maxs = [], counts = [], starts = [], rxs = [];
   points.forEach((p, i) => {
-    if (i > 0 && p[0] - points[i - 1][0] > Math.max(2 * bucket, GAP_MS)) {
+    if (i > 0 && p[0] - points[i - 1][0] > gapMs(bucket)) {
       xs.push((points[i - 1][0] + bucket) / 1000); avg.push(null); mins.push(null); maxs.push(null); counts.push(0); starts.push(null); rxs.push(null);
     }
     xs.push((p[0] + bucket / 2) / 1000);
